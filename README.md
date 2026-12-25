@@ -1,6 +1,6 @@
 # Outpost 09
 
-Game sinh tồn 3D một người chơi trên mặt phẳng. Zombie truy đuổi người chơi theo các đợt tăng dần.
+Game sinh tồn 3D trên mặt phẳng. Zombie truy đuổi người chơi theo các đợt tăng dần.
 
 Chu kỳ gồm 60 giây ban ngày và 90 giây ban đêm. Zombie chỉ xuất hiện ban đêm. Zombie còn sống lúc bình minh vẫn tiếp tục truy đuổi.
 
@@ -29,6 +29,14 @@ Game chạy hoàn toàn trong trình duyệt, nên có thể host dạng trang t
 3. Workflow `Deploy playable game` sẽ build gói tĩnh và xuất bản sau mỗi lần push lên `main`. Mở URL trong phần Pages sau khi workflow hoàn tất.
 
 Gói Pages chỉ chứa những mô hình game đang tải, nhưng vẫn khoảng 225 MB mô hình 3D trước khi tính âm thanh. Lần tải đầu có thể mất thời gian trên mạng chậm.
+
+## Phòng chơi trực tuyến
+
+GitHub Pages phục vụ game tĩnh; Cloudflare Worker `outpost-09-rooms` giữ kết nối WebSocket và Durable Object quản lý phòng (tối đa 8 người). Người tạo phòng gửi mã 4 ký tự cho bạn bè; người chơi khác nhập mã ở màn hình đầu.
+
+Để cập nhật máy chủ phòng sau khi sửa `worker/index.js`, chạy `npm run deploy:rooms` trong terminal đã đăng nhập Wrangler. Để cập nhật game, đẩy mã lên `main`; GitHub Actions sẽ build và deploy Pages.
+
+Phiên bản phòng hiện đồng bộ vị trí, hướng nhìn, trạng thái di chuyển, vật phẩm đang cầm và trạng thái sống của người chơi. Zombie, loot, xe, sát thương và tiến độ đợt vẫn được mô phỏng riêng trên từng trình duyệt; đây là nền phòng trực tuyến, chưa phải một thế giới co-op có trạng thái chung.
 
 ## Điều khiển
 
@@ -81,5 +89,6 @@ Game hỗ trợ tệp âm thanh tùy chọn trong `audio/`. Xem `audio/README.md
 - `survivor-model.mjs` — hiệu chỉnh bộ xương của mô hình nhân vật.
 - `equipment.mjs` — hiển thị vật phẩm trên nhân vật.
 - `zombie-rig.mjs` — chuyển động chân tay cho zombie 1.
+- `worker/index.js` — Worker và Durable Object cho phòng WebSocket.
 
 Chạy kiểm thử bằng `npm test`. Sau khi cài thư viện, game chạy cục bộ không cần Internet. Kiểm tra quyền phân phối mô hình trước khi công khai dự án.

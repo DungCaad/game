@@ -30,6 +30,7 @@
       <div class="stage-shade"></div>
       <div class="location"><span class="live-dot"></span> KHU VỰC 09 / SINH TỒN</div>
       <div id="day-status">Ban ngày · Trời tối sau 60s</div>
+      <div id="room-badge" hidden>PHÒNG <strong id="room-badge-code"></strong><button id="copy-room" type="button">Sao chép mã</button><span id="room-count">1/8 người</span></div>
       <aside id="survival-status" aria-label="Lương thực và nước" hidden>
         <div class="survival-row stamina-row">
           <div><small>SỨC BỀN</small><span class="meter" id="stamina-meter" role="progressbar" aria-label="Sức bền" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="stamina-bar"></b></span></div>
@@ -79,11 +80,17 @@
         <button data-slot="7" aria-pressed="false" title="Rìu"><kbd>8</kbd><span>Rìu</span></button>
       </nav>
       <section id="intro" class="intro">
-        <div class="eyebrow"><span></span> NHIỆM VỤ ĐƠN ĐỘC</div>
-        <h1 id="intro-title">Sống sót<br><em>đơn độc.</em></h1>
+        <div class="eyebrow"><span></span> NHIỆM VỤ SINH TỒN</div>
+        <h1 id="intro-title">Sống sót<br><em>cùng nhau.</em></h1>
         <p id="intro-text" hidden>Di chuyển trên mặt phẳng và sống sót lâu nhất có thể trước các đợt zombie.</p>
-        <div class="mission-meta"><span>◈ &nbsp; VÔ TẬN</span><span>◷ &nbsp; 1 NGƯỜI</span></div>
+        <div class="mission-meta"><span>◈ &nbsp; VÔ TẬN</span><span>◷ &nbsp; 1–8 NGƯỜI</span></div>
         <button id="start" class="primary" disabled>Đang tải mô hình…</button>
+        <div class="online-controls" aria-label="Chơi nhiều người">
+          <button id="create-room" type="button" disabled>Tạo phòng nhiều người</button>
+          <label for="room-code">Mã phòng bạn bè gửi</label>
+          <div><input id="room-code" maxlength="6" autocomplete="off" spellcheck="false" placeholder="VD: A7K2" aria-label="Mã phòng"><button id="join-room" type="button" disabled>Vào phòng</button></div>
+          <small id="online-status" role="status"></small>
+        </div>
         <div class="intro-hint" id="connection">Đang chuẩn bị thành phố 3D</div>
       </section>
       <div id="game-hud" class="game-hud" hidden>

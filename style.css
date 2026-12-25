@@ -46,6 +46,19 @@ h1 em{font-style:normal;color:#e43129}
 .primary:hover{background:#f05249}
 .primary span{font-size:21px;line-height:1}
 .intro-hint{color:#80938c;font-size:9px;margin-top:13px;letter-spacing:1px}
+.online-controls{display:grid;gap:7px;max-width:280px;margin-top:12px;color:#bdccc6;font-size:11px;letter-spacing:.2px}
+.online-controls>button,.online-controls input,.online-controls div button{border:1px solid #40534b;border-radius:5px;background:#192725;color:#e8f0e9;padding:8px 10px;font-weight:700}
+.online-controls>button{justify-self:start;color:var(--accent)}
+.online-controls>button:disabled,.online-controls div button:disabled{opacity:.45;cursor:default}
+.online-controls label{color:#80938c;font-size:9px;letter-spacing:.7px}
+.online-controls>div{display:flex;gap:6px}
+.online-controls input{width:100px;text-transform:uppercase;letter-spacing:1.5px}
+.online-controls div button{background:var(--accent);color:white;border-color:var(--accent)}
+.online-controls small{min-height:13px;color:#b8cf9b;font-size:9px;letter-spacing:.1px}
+#room-badge{position:absolute;z-index:4;top:14px;right:18px;display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid #40534b;border-radius:6px;background:#14211ee8;color:#dce9df;font-size:10px;letter-spacing:.6px}
+#room-badge strong{color:var(--accent);font-size:13px;letter-spacing:1.4px}
+#room-badge button{border:1px solid #40534b;border-radius:4px;background:#263b32;color:#e1ebdf;padding:4px 7px;font-size:10px}
+#room-count{color:#99aa9e}
 .game-hud{position:absolute;bottom:18px;left:24px;z-index:2;display:flex;gap:8px;pointer-events:none}
 .hud-box{background:#142023e8;border:1px solid #344849;border-radius:6px;padding:9px 12px;min-width:82px}
 .hud-box strong{font-size:18px;letter-spacing:0;display:block;margin:3px 0;font-variant-numeric:tabular-nums}
@@ -116,6 +129,7 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 .touch-actions #touch-fire{background:#e33b35;color:#fff3f0;font-weight:800;width:62px;height:62px;border-radius:50%}
 @media(max-width:850px){.topbar{padding:0 15px;gap:10px;height:70px}.brand{min-width:0}.brand strong{font-size:17px}.brand-mark{width:34px;height:34px}.stat{padding:0 12px;min-width:0}.base-stat{min-width:115px}.stat strong{font-size:19px}.intro{left:5%;width:40vw}.location{left:15px}}
 @media(max-width:600px){.brand small,.score-stat,.intro-hint{display:none}.topbar{height:60px}.brand{gap:5px}.brand strong{font-size:14px;letter-spacing:.6px}.brand-mark{width:27px;height:27px}.stat{padding:0 7px}.stat small{font-size:8px;letter-spacing:.3px}.stat strong{font-size:16px}.base-stat{min-width:88px}.icon-btn{width:32px;height:32px}.intro{top:auto;bottom:12px;transform:none;left:6%;width:88%;padding:12px 0}.intro:before{inset:-65px -40px -35px;background:linear-gradient(0deg,#10191bf5 40%,#10191b00)}h1{font-size:48px;margin:10px 0}.intro p{font-size:13px;margin-bottom:10px}.mission-meta{margin-bottom:10px}.primary{padding:10px 14px;min-width:200px}.location{top:10px;font-size:8px}.game-hud{top:35px;bottom:auto;left:10px;gap:4px}.hud-box{padding:5px 7px;min-width:55px}.hud-box small{font-size:8px}.hud-box strong{font-size:14px}#notice{top:95px;font-size:11px}}
+@media(max-width:600px){.online-controls{gap:5px;margin-top:7px}.online-controls>button,.online-controls input,.online-controls div button{padding:6px 8px}#room-badge{top:8px;right:8px;gap:5px;padding:5px 6px;font-size:9px}#room-count{display:none}}
 @media(max-width:600px){#radar{width:82px;height:82px;right:10px;bottom:82px}.countdown{top:100px;font-size:11px}}
 @media(max-height:650px) and (min-width:601px){.intro{padding:8px 0;transform:translateY(-43%)}.intro h1{font-size:clamp(46px,8.5vh,72px);margin:12px 0}.intro p{margin-bottom:12px;font-size:15px}.mission-meta{margin-bottom:12px}.intro-hint{margin-top:7px}.primary{padding:11px 16px}}
 #door-status{position:absolute;z-index:3;left:50%;top:24%;transform:translateX(-50%);padding:7px 12px;border:1px solid #526052;border-radius:6px;background:#14211ee0;color:#e0edda;font-size:12px;pointer-events:none;white-space:nowrap}

@@ -234,6 +234,7 @@ async function load() {
     loaded = true;
     createGame();
     $('start').disabled = false; $('start').textContent = 'Bắt đầu nhiệm vụ →';
+    $('create-room').disabled=false;$('join-room').disabled=false;
     $('connection').textContent = 'Khu sinh tồn đã sẵn sàng';
     // Character scenery loads in the background so the game can start immediately.
     loader.loadAsync(new URL('rob/rob.glb?v=2',import.meta.url).href)
@@ -251,6 +252,9 @@ async function load() {
 }
 
 let game, player, mode = 'intro', hero, heroMixer, heroAction, directionalSteps;
+const remotePlayers=new Map();
+let multiplayerSocket=null,multiplayerId=null,networkTick=0,roomCode='';
+const MULTIPLAYER_ENDPOINT='https://outpost-09-rooms.0116476089dung.workers.dev';
 let lastHeroX=0,lastHeroZ=0,walkX=0,walkZ=0;
 let backpedalling=false;
 const enemies = new Map(), shots = new Map(), corpses = new Map(), stains = new Map(), bloodBursts = new Map();
@@ -293,6 +297,73 @@ function makeEnemyItem(enemy) {
   if(action) action.play();
   scene.add(root);
   return {root,model,mixer,index,phase:enemy.id*.7,attackRig:createZombieAttack(model,root)};
+}
+function createRemotePlayer(state) {
+  const model=cloneSkeleton(survivorTemplate);
+  const mixer=new THREE.AnimationMixer(model);
+  const equipmentModel=createEquipment(model,equipmentPack,shotgunAsset,flameFactory);
+  equipmentModel.select(ITEMS[state.item||0]);
+  const nameCanvas=document.createElement('canvas');nameCanvas.width=256;nameCanvas.height=64;
+  const ctx=nameCanvas.getContext('2d');ctx.fillStyle='rgba(12,23,22,.82)';ctx.beginPath();ctx.roundRect(4,8,248,48,12);ctx.fill();
+  ctx.font='bold 26px Segoe UI, Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#d9eead';ctx.fillText(state.name||'Người chơi',128,33,230);
+  const label=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(nameCanvas),transparent:true,depthTest:false}));
+  label.position.y=2.45;label.scale.set(1.35,.34,1);model.add(label);
+  scene.add(model);
+  const remote={model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,moving:false,item:state.item||0,dead:false};
+  remote.action=animateClip(mixer,survivorClips,'idle');if(remote.action) remote.action.play();
+  remotePlayers.set(state.id,remote);return remote;
+}
+function applyRemoteState(state) {
+  if(!state || state.id===multiplayerId || !Number.isFinite(state.x) || !Number.isFinite(state.z)) return;
+  const remote=remotePlayers.get(state.id)||createRemotePlayer(state);
+  remote.name=state.name;remote.targetX=state.x;remote.targetZ=state.z;remote.targetYaw=state.yaw||0;
+  remote.moving=!!state.moving;remote.dead=!!state.dead;
+  if(remote.item!==state.item){remote.item=state.item;remote.equipment.select(ITEMS[state.item]||ITEMS[0]);}
+}
+function removeRemotePlayer(id) {
+  const remote=remotePlayers.get(id);if(!remote)return;
+  scene.remove(remote.model);remote.mixer.stopAllAction();remotePlayers.delete(id);
+}
+function connectRoom(code) {
+  if(multiplayerSocket && multiplayerSocket.readyState<2) multiplayerSocket.close();
+  for(const id of remotePlayers.keys())removeRemotePlayer(id);
+  if(MULTIPLAYER_ENDPOINT==='__WORKER_ENDPOINT__') { $('online-status').textContent='Máy chủ phòng chưa được cấu hình.';return; }
+  roomCode=code.toUpperCase();$('online-status').textContent='Đang kết nối phòng '+roomCode+'…';
+  const id=crypto.randomUUID();
+  const name=(localStorage.getItem('outpost-player-name')||'Người chơi '+id.slice(0,3).toUpperCase()).slice(0,18);
+  const url=new URL('/room/'+encodeURIComponent(roomCode),MULTIPLAYER_ENDPOINT);
+  url.protocol=url.protocol==='https:'?'wss:':'ws:';
+  url.searchParams.set('id',id);url.searchParams.set('name',name);
+  const socket=new WebSocket(url);multiplayerSocket=socket;
+  socket.addEventListener('open',()=>{
+    multiplayerId=id;createGame();setMode('playing');
+    $('online-status').textContent='Đã vào phòng '+roomCode+'. Gửi mã này cho bạn bè.';
+    $('room-badge-code').textContent=roomCode;$('room-badge').hidden=false;
+  });
+  socket.addEventListener('message',event=>{
+    let packet;try{packet=JSON.parse(event.data);}catch{return;}
+    if(packet.type==='welcome') {multiplayerId=packet.id;for(const remote of packet.players||[])applyRemoteState(remote);$('room-count').textContent=(1+(packet.players||[]).length)+'/8 người';}
+    else if(packet.type==='joined'||packet.type==='state') {
+      applyRemoteState(packet.player);
+      if(packet.type==='joined') $('room-count').textContent=(1+remotePlayers.size)+'/8 người';
+    }
+    else if(packet.type==='left') {removeRemotePlayer(packet.id);$('room-count').textContent=(1+remotePlayers.size)+'/8 người';}
+  });
+  socket.addEventListener('error',()=>{$('online-status').textContent='Không kết nối được máy chủ. Hãy thử lại.';});
+  socket.addEventListener('close',event=>{
+    if(multiplayerSocket!==socket)return;
+    multiplayerSocket=null;multiplayerId=null;
+    for(const id of remotePlayers.keys())removeRemotePlayer(id);
+    $('room-badge').hidden=true;
+    if(mode==='playing') $('online-status').textContent=event.code===409?'Phòng đã đủ 8 người.':'Mất kết nối phòng chơi.';
+  });
+}
+function syncRoomState(dt) {
+  if(!multiplayerSocket || multiplayerSocket.readyState!==WebSocket.OPEN || !game || !player || !['playing','dying','ended'].includes(mode))return;
+  networkTick+=dt;
+  if(networkTick<.08)return;networkTick=0;
+  multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:hero?.rotation.y||0,
+    moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,dead:player.hp<=0,item:selected}}));
 }
 const playerMarker = new THREE.Mesh(
   new THREE.RingGeometry(.36,.43,32),
@@ -372,6 +443,18 @@ function syncModels(dt) {
   if(game.digging) lastDig={aimX:game.digging.aimX,aimZ:game.digging.aimZ,progress:game.digging.elapsed/game.digging.duration};
   hero.visible = player.hp > 0 && !game.driving;
   hero.position.set(player.x, player.y-.48*Math.max(lootWeight,repairWeight,craftWeight,cookBlend), player.z);
+  for(const remote of remotePlayers.values()) {
+    if(Number.isFinite(remote.targetX)) {
+      remote.x=near(remote.x,player.x)+(near(remote.targetX,player.x)-near(remote.x,player.x))*Math.min(1,dt*12);
+      remote.z=near(remote.z,player.z)+(near(remote.targetZ,player.z)-near(remote.z,player.z))*Math.min(1,dt*12);
+      remote.yaw+=(Math.atan2(Math.sin(remote.targetYaw-remote.yaw),Math.cos(remote.targetYaw-remote.yaw)))*Math.min(1,dt*14);
+    }
+    remote.model.position.set(remote.x,0,remote.z);remote.model.rotation.y=remote.yaw;
+    const clip=animateClip(remote.mixer,survivorClips,remote.moving?'jog':'idle');
+    if(clip && clip!==remote.action){remote.action?.fadeOut(.16);clip.reset().fadeIn(.16).play();remote.action=clip;}
+    if(clip && remote.moving)clip.timeScale=1;
+    remote.mixer.update(dt);
+  }
   for(const car of game.cars) {
     const object=vehicleVisuals[car.id].object;
     object.position.set(near(car.x,player.x),0,near(car.z,player.z));
@@ -769,8 +852,23 @@ function beginPlayerDeath() {
 }
 $('start').addEventListener('click', () => {
   if (!loaded) { location.reload(); return; }
+  if(multiplayerSocket){multiplayerSocket.close();multiplayerSocket=null;multiplayerId=null;for(const id of remotePlayers.keys())removeRemotePlayer(id);$('room-badge').hidden=true;}
   if (mode === 'ended') createGame();
   setMode('playing');
+});
+$('create-room').addEventListener('click',()=>{
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';
+  for(let i=0;i<4;i++)code+=chars[Math.floor(Math.random()*chars.length)];
+  $('room-code').value=code;connectRoom(code);
+});
+$('join-room').addEventListener('click',()=>{
+  const code=$('room-code').value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{4,6}$/.test(code)){$('online-status').textContent='Nhập mã phòng gồm 4–6 chữ hoặc số.';return;}
+  connectRoom(code);
+});
+$('copy-room').addEventListener('click',async()=>{
+  try {await navigator.clipboard.writeText(roomCode);$('copy-room').textContent='Đã chép';setTimeout(()=>$('copy-room').textContent='Sao chép mã',1400);}
+  catch {$('copy-room').textContent=roomCode;}
 });
 $('pause').addEventListener('click', () => { if (mode === 'playing') setMode('paused'); });
 function toggleTownMap() {
@@ -994,6 +1092,7 @@ function frame(time) {
       for (let i=0;i<steps && mode==='playing';i++) step(dt/steps);
       updateHud();
     }
+    syncRoomState(dt);
     syncModels(mode === 'paused' || playerDeath || $('town-map').open ? 0 : dt);
     for(const car of game.cars) {
       const visual=vehicleVisuals[car.id],shade=THREE.MathUtils.clamp((55-car.hp)/55,0,1);
