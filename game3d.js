@@ -909,7 +909,7 @@ function beginPlayerDeath() {
 }
 $('start').addEventListener('click', () => {
   if (!loaded) { location.reload(); return; }
-  if(multiplayerSocket){multiplayerSocket.close();multiplayerSocket=null;multiplayerId=null;for(const id of remotePlayers.keys())removeRemotePlayer(id);$('room-badge').hidden=true;}
+  if (mode === 'paused') { setMode('playing'); return; }
   if (mode === 'ended') createGame();
   setMode('playing');
 });
