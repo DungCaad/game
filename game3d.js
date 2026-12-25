@@ -254,7 +254,8 @@ async function load() {
 
 let game, player, mode = 'intro', hero, heroMixer, heroAction, directionalSteps;
 const remotePlayers=new Map();
-let multiplayerSocket=null,multiplayerId=null,roomHostId=null,pvpEnabled=false,networkTick=0,roomCode='';
+let multiplayerSocket=null,multiplayerId=null,roomHostId=null,pvpEnabled=false,networkTick=0,roomCode='',networkShotSeq=0;
+const networkProjectileQueue=[],networkEnemyHitQueue=[],networkPlayerHitQueue=[];
 const MULTIPLAYER_ENDPOINT='https://outpost-09-rooms.0116476089dung.workers.dev';
 let lastHeroX=0,lastHeroZ=0,walkX=0,walkZ=0;
 let backpedalling=false;
@@ -310,7 +311,7 @@ function createRemotePlayer(state) {
   const label=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(nameCanvas),transparent:true,depthTest:false}));
   label.position.y=2.45;label.scale.set(1.35,.34,1);model.add(label);
   scene.add(model);
-  const remote={model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,
+  const remote={id:state.id,model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,
     moving:false,firing:!!state.firing,item:state.item||0,dead:false,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1};
   remote.action=animateClip(mixer,survivorClips,'idle');if(remote.action) remote.action.play();
   remotePlayers.set(state.id,remote);return remote;
@@ -322,6 +323,9 @@ function applyRemoteState(state) {
   remote.lastShot=state.shot;remote.aimX=state.aimX||remote.aimX;remote.aimZ=state.aimZ||remote.aimZ;
   remote.name=state.name;remote.targetX=state.x;remote.targetZ=state.z;remote.targetYaw=state.yaw||0;
   remote.moving=!!state.moving;remote.firing=!!state.firing;remote.dead=!!state.dead;
+  remote.hp=Number.isFinite(state.hp)?state.hp:(remote.dead?0:100);remote.driving=!!state.driving;
+  if(game && multiplayerId===roomHostId) game.remoteTargets=[...remotePlayers.values()].map(other=>({id:other.id,
+    x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving}));
   if(remote.item!==state.item){remote.item=state.item;remote.equipment.select(ITEMS[state.item]||ITEMS[0]);}
 }
 function applyPvpHit(remote,state) {
@@ -355,6 +359,7 @@ function applyPvpHit(remote,state) {
 }
 function updateRoomSettings(hostId,pvp) {
   roomHostId=hostId;pvpEnabled=!!pvp;
+  if(game)game.externalEnemyState=multiplayerId!==roomHostId;
   const button=$('pvp-toggle');button.hidden=false;button.disabled=multiplayerId!==roomHostId;
   button.textContent='Bắn nhau: '+(pvpEnabled?'Bật':'Tắt');
   button.title=button.disabled?'Chủ phòng mới đổi được chế độ bắn nhau':'Bật hoặc tắt sát thương giữa người chơi';
@@ -393,6 +398,19 @@ function connectRoom(code) {
     }
     else if(packet.type==='left') {removeRemotePlayer(packet.id);$('room-count').textContent=(1+remotePlayers.size)+'/8 người';}
     else if(packet.type==='room-settings') updateRoomSettings(packet.hostId,packet.pvp);
+    else if(packet.type==='world') applyRoomWorld(packet.world);
+    else if(packet.type==='projectile' && packet.ownerId!==multiplayerId) {
+      if(multiplayerId===roomHostId)applyRoomProjectile(packet);
+      else if(game)game.shots.push({id:++game.sequence,x:packet.x,y:packet.y,z:packet.z,dx:packet.dx,dz:packet.dz,
+        life:packet.life||.8,damage:packet.damage||12,owner:'remote-visual'});
+    }
+    else if(packet.type==='enemy-damage' && multiplayerId===roomHostId) {
+      if(game.applyEnemyDamage(packet.enemyId,packet.amount))
+        game.enemyDamageEvents.push({enemyId:packet.enemyId,amount:packet.amount,ownerId:packet.fromId});
+    }
+    else if(packet.type==='enemy-hit' && multiplayerId!==roomHostId && packet.fromId!==multiplayerId)
+      game?.applyEnemyDamage(packet.enemyId,packet.amount);
+    else if(packet.type==='player-damage' && packet.targetId===multiplayerId)applyRoomDamage(packet.amount);
   });
   socket.addEventListener('error',()=>{$('online-status').textContent='Không kết nối được máy chủ. Hãy thử lại.';});
   socket.addEventListener('close',event=>{
@@ -410,7 +428,39 @@ function syncRoomState(dt) {
   if(networkTick<.08)return;networkTick=0;
   multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:hero?.rotation.y||0,
     moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,dead:player.hp<=0,item:selected,
-    shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing}}));
+    shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing,hp:player.hp,driving:!!game.driving}}));
+  for(const shot of networkProjectileQueue.splice(0)) {
+    multiplayerSocket.send(JSON.stringify({type:'projectile',id:shot.id,ownerId:multiplayerId,item:shot.item,
+      x:shot.x,y:shot.y,z:shot.z,dx:shot.dx,dz:shot.dz,life:shot.life,damage:shot.damage||27}));
+  }
+  for(const event of networkEnemyHitQueue.splice(0)) if(event.source==='melee')
+    multiplayerSocket.send(JSON.stringify({type:'enemy-damage',enemyId:event.enemyId,amount:event.amount}));
+  for(const event of networkPlayerHitQueue.splice(0)) multiplayerSocket.send(JSON.stringify({type:'player-damage',targetId:event.targetId,amount:event.amount}));
+  if(multiplayerId===roomHostId) {
+    const copyEnemy=e=>({id:e.id,x:e.x,y:e.y,z:e.z,hp:e.hp,maxHp:e.maxHp,heavy:e.heavy,speed:e.speed,bite:e.bite,turn:e.turn,
+      phase:e.phase,faceX:e.faceX,faceZ:e.faceZ,carHit:e.carHit,fallLeft:e.fallLeft,pushX:e.pushX,pushZ:e.pushZ,attack:e.attack});
+    multiplayerSocket.send(JSON.stringify({type:'world',world:{elapsed:game.elapsed,phase:game.phase,wave:game.wave,timer:game.timer,
+      remaining:game.remaining,spawnClock:game.spawnClock,score:game.score,enemies:game.enemies.map(copyEnemy),
+      corpses:game.corpses,stains:game.stains}}));
+  }
+}
+function applyRoomWorld(world) {
+  if(!game || !world || multiplayerId===roomHostId)return;
+  game.externalEnemyState=true;game.elapsed=world.elapsed;game.phase=world.phase;game.wave=world.wave;game.timer=world.timer;
+  game.remaining=world.remaining;game.spawnClock=world.spawnClock;game.score=world.score;
+  game.enemies=world.enemies||[];game.corpses=world.corpses||[];game.stains=world.stains||[];
+}
+function applyRoomProjectile(packet) {
+  if(!game || !packet || !Number.isFinite(packet.x)||!Number.isFinite(packet.z)||!Number.isFinite(packet.dx)||!Number.isFinite(packet.dz))return;
+  const speed=Math.hypot(packet.dx,packet.dz)||1,range=packet.item===6?22*.8/3:22*.8;
+  game.shots.push({id:++game.sequence,x:packet.x,y:packet.y,z:packet.z,dx:packet.dx,dz:packet.dz,
+    life:Math.min(packet.life||.8,range/speed),damage:packet.damage||12,owner:'remote-player',ownerId:packet.ownerId});
+}
+function applyRoomDamage(amount) {
+  if(!game || !player || player.hp<=0)return;
+  player.hp=Math.max(0,player.hp-amount);damageFlash=1;
+  if(game.healing){game.healing=null;game.healInterrupted++;}
+  audio.play('hurt',.85,.3);notice('Zombie cắn trúng · -'+amount+' máu');
 }
 const playerMarker = new THREE.Mesh(
   new THREE.RingGeometry(.36,.43,32),
@@ -1146,6 +1196,13 @@ function step(dt) {
   drive(dt);
   const previousHp=player.hp;
   game.tick(dt);
+  if(multiplayerSocket && multiplayerSocket.readyState===WebSocket.OPEN) {
+    if(multiplayerId!==roomHostId) {
+      networkProjectileQueue.push(...game.projectileEvents);
+      networkEnemyHitQueue.push(...game.enemyDamageEvents);
+    }
+    if(multiplayerId===roomHostId)networkPlayerHitQueue.push(...game.playerDamageEvents);
+  }
   updateAudio(dt);
   if(game.healComplete!==lastHealComplete){lastHealComplete=game.healComplete;notice('Băng bó xong · +45 sức khỏe');}
   if(game.healInterrupted!==lastHealInterrupted){lastHealInterrupted=game.healInterrupted;notice('Băng bó bị gián đoạn');}

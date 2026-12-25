@@ -189,6 +189,7 @@ class Game {
     });
     this.player = {x:0,y:0,z:0,hp:100,stamina:100,hunger:100,hydration:100,rations:2,waterBottles:2,rawMeat:0,cookedMeat:0,
       ammo:PISTOL_MAGAZINE,reserveAmmo:72,medkits:3,kills:0,aimX:0,aimZ:1};
+    this.remoteTargets=[];this.externalEnemyState=false;this.playerDamageEvents=[];this.enemyDamageEvents=[];this.projectileEvents=[];
     this.enemies=[];this.shots=[];this.corpses=[];this.stains=[];this.bloodBursts=[];this.sequence=0;this.stainSequence=0;
     this.raiders=[];this.raiderGroups=[];this.raiderSpeech=[];this.raiderSequence=0;
     this.raiderBases=raiderBases;
@@ -573,6 +574,13 @@ class Game {
     this.deerCarcasses.push({id:'deer-carcass-'+deer.id,carcass:true,deerId:deer.id,
       x:deer.x,z:deer.z,y:0,yaw:deer.yaw,age:0,looted:false});
   }
+  applyEnemyDamage(id,amount) {
+    const enemy=this.enemies.find(e=>e.id===id&&e.hp>0);
+    if(!enemy || !Number.isFinite(amount) || amount<=0)return false;
+    enemy.hp=Math.max(0,enemy.hp-amount);
+    if(enemy.hp<=0)this.award(enemy);
+    return true;
+  }
   nearCampfire() {return this.campfires.some(f=>distance(f,this.player)<=2.5);}
   nearestCar(p,range=3.2) {
     let best=null;
@@ -751,7 +759,8 @@ class Game {
     else if(hit.kind==='raider') {
       this.damageRaider(hit.object,damage,aimX*3,aimZ*3);
     } else {
-      hit.object.hp-=damage;if(hit.object.hp<=0) this.award(hit.object);
+      if(hit.kind==='enemy') this.enemyDamageEvents.push({enemyId:hit.object.id,amount:damage,source:'melee'});
+      if(!this.externalEnemyState){hit.object.hp-=damage;if(hit.object.hp<=0) this.award(hit.object);}
       this.spurtBlood(hit.object,aimX,aimZ);
     }
   }
@@ -1105,6 +1114,9 @@ class Game {
   }
   tick(dt) {
     if(this.phase==='ended') return;
+    this.playerDamageEvents=[];
+    this.enemyDamageEvents=[];
+    this.projectileEvents=[];
     const startingHp=this.player.hp;
     const previousTime=this.elapsed;
     this.elapsed+=dt;
@@ -1147,11 +1159,11 @@ class Game {
       }
     }
     this.corpses=this.corpses.filter(c=>c.age<60);
-    if(this.phase==='waiting' && clock.night) {
+    if(!this.externalEnemyState && this.phase==='waiting' && clock.night) {
       this.timer-=nightDt;
       if(this.timer<=0) this.startWave();
     }
-    if(this.phase==='attack' && this.remaining>0 && clock.night) {
+    if(!this.externalEnemyState && this.phase==='attack' && this.remaining>0 && clock.night) {
       this.spawnClock-=nightDt;
       if(this.spawnClock<=0 && this.enemies.length<32) {
         if(this.spawnEnemy()) this.remaining--;
@@ -1275,7 +1287,7 @@ class Game {
         const a=angle+(this.random()-.5)*.28;
         const shot={id:++this.sequence,x,y,z,dx:Math.sin(a)*PLAYER_BULLET_SPEED,dz:Math.cos(a)*PLAYER_BULLET_SPEED,
           life:SHOTGUN_RANGE/PLAYER_BULLET_SPEED,damage:12};
-        this.shots.push(shot);this.lastShot=shot.id;
+        this.shots.push(shot);this.projectileEvents.push({...shot,item:'shotgun'});this.lastShot=shot.id;
       }
       this.lastShotgun=this.lastShot;
       this.emitNoise(p.x,p.z,48);
@@ -1289,7 +1301,7 @@ class Game {
       const tx=delta(input.aimX,x),tz=delta(input.aimZ,z),length=Math.hypot(tx,tz);
       const shot={id:++this.sequence,x,y,z,dx:(length>.1?tx/length:p.aimX)*PLAYER_BULLET_SPEED,
         dz:(length>.1?tz/length:p.aimZ)*PLAYER_BULLET_SPEED,life:PISTOL_RANGE/PLAYER_BULLET_SPEED};
-      this.shots.push(shot);this.lastShot=shot.id;
+      this.shots.push(shot);this.projectileEvents.push({...shot,item:'gun'});this.lastShot=shot.id;
       this.emitNoise(p.x,p.z,38);
       if(!p.ammo && p.reserveAmmo>0) this.reload=1.4;
     }
@@ -1313,6 +1325,9 @@ class Game {
     for(const s of this.shots) {
       const travel=Math.min(dt,s.life,s.remainingRange===undefined?Infinity:s.remainingRange/(Math.hypot(s.dx,s.dz)||1)),
         dx=s.dx*travel,dz=s.dz*travel;
+      if(s.owner==='remote-visual') {
+        s.x=wrap(s.x+dx);s.z=wrap(s.z+dz);s.life-=dt;continue;
+      }
       let hit=null,tHit=Infinity;
       const consider=(t,kind,object)=>{
         if(t!==null && t<tHit) {tHit=t;hit={kind,object};}
@@ -1352,7 +1367,9 @@ class Game {
         else if(hit.kind==='player') p.hp=Math.max(0,p.hp-(s.damage||8));
         else if(hit.kind==='deer') this.damageDeer(hit.object,s.damage||27);
         else if(hit.kind==='enemy') {
-          hit.object.hp-=s.damage||27;if(hit.object.hp<=0) this.award(hit.object);
+          const amount=s.damage||27;
+          if(!this.externalEnemyState)this.enemyDamageEvents.push({enemyId:hit.object.id,amount,source:'projectile',ownerId:s.ownerId||null});
+          if(!this.externalEnemyState){hit.object.hp-=amount;if(hit.object.hp<=0) this.award(hit.object);}
         } else if(hit.kind==='raider') this.damageRaider(hit.object,s.damage||27,s.dx*.2,s.dz*.2);
         s.life=0;continue;
       }
@@ -1365,8 +1382,9 @@ class Game {
     this.shots=this.shots.filter(s=>s.life>0);
     this.enemies=this.enemies.filter(e=>e.hp>0);
     this.updateRaiders(dt);
-    if(this.enemies.length && this.navigation) this.navigation.update(p,this.obstacles);
-    for(const e of this.enemies) {
+    if(!this.externalEnemyState && this.enemies.length && this.navigation) this.navigation.update(p,this.obstacles);
+    const targetPlayers=[p,...(this.remoteTargets||[])].filter(target=>target && target.hp>0 && !target.driving);
+    if(!this.externalEnemyState) for(const e of this.enemies) {
       e.bite-=dt;
       if(e.carHit>0) e.carHit=Math.max(0,e.carHit-dt);
       if(e.fallLeft>0) {
@@ -1375,17 +1393,18 @@ class Game {
         e.pushX*=Math.exp(-7*dt);e.pushZ*=Math.exp(-7*dt);
         continue;
       }
-      const dx=delta(p.x,e.x),dz=delta(p.z,e.z),d=Math.hypot(dx,dz);
-      const waypoint=this.navigation?.waypoint(e,p)||p;
+      const target=targetPlayers.reduce((best,candidate)=>distance(e,candidate)<distance(e,best)?candidate:best,targetPlayers[0]||p);
+      const dx=delta(target.x,e.x),dz=delta(target.z,e.z),d=Math.hypot(dx,dz);
+      const waypoint=this.navigation?.waypoint(e,target)||target;
       const nx=delta(waypoint.x,e.x),nz=delta(waypoint.z,e.z),nd=Math.hypot(nx,nz);
       if(nd>.01) {e.faceX=nx/nd;e.faceZ=nz/nd;}
-      const inReach=(this.driving ? carDistance(e,this.car)<=.55 : d<=1.05) && Math.abs(p.y-e.y)<=1.3 &&
+      const inReach=(target===p && this.driving ? carDistance(e,this.car)<=.55 : d<=1.05) && Math.abs((target.y||0)-e.y)<=1.3 &&
         !this.blocked(e.x,e.y+1,e.z,dx,dz);
       if(!e.attack && e.bite<=0) {
         const door=this.nearestObstacle(e,.85),point=door && doorPoint(e,door);
         const ahead=door && nd>.01 && delta(point.x,e.x)*nx+delta(point.z,e.z)*nz>0 &&
           this.doorDistance({x:wrap(e.x+nx/nd*.65),z:wrap(e.z+nz/nd*.65)},door)<.48+(door.streetProp?door.radius:0);
-        if(ahead && (!inReach || this.doorDistance(p,door)<.8)) {
+        if(ahead && (!inReach || this.doorDistance(target,door)<.8)) {
           e.attack={age:0,hit:false,side:e.lastSide===1?-1:1,doorId:door.id};e.lastSide=e.attack.side;
         }
       }
@@ -1400,8 +1419,9 @@ class Game {
             const door=this.obstacles.find(d=>d.id===attack.doorId);
             if(door && door.hp>0 && !door.carried && this.doorDistance(e,door)<=1.05+(door.streetProp?door.radius:0)) this.damageDoor(door,e.heavy?12:5);
           } else if(inReach) {
-            if(this.driving) this.car.hp=Math.max(0,this.car.hp-(e.heavy?8:3));
-            else if(this.dash<=0) p.hp=Math.max(0,p.hp-(e.heavy?20:12));
+            if(target===p && this.driving) this.car.hp=Math.max(0,this.car.hp-(e.heavy?8:3));
+            else if(target===p && this.dash<=0) p.hp=Math.max(0,p.hp-(e.heavy?20:12));
+            else if(target!==p) this.playerDamageEvents.push({targetId:target.id,amount:e.heavy?20:12});
           }
         }
         if(attack.age>=ZOMBIE_ATTACK.duration) e.attack=null;
@@ -1418,7 +1438,7 @@ class Game {
     Wildlife.updateDeer(this,dt,{wrap,delta});
     if(p.hp<startingHp && this.healing) {this.healing=null;this.healInterrupted++;}
     if(p.hp<=0){this.phase='ended';return;}
-    if(this.phase==='attack' && !this.remaining && !this.enemies.length){
+    if(!this.externalEnemyState && this.phase==='attack' && !this.remaining && !this.enemies.length){
       this.phase='waiting';this.timer=12;
     }
   }

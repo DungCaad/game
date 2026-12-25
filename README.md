@@ -36,7 +36,7 @@ GitHub Pages phục vụ game tĩnh; Cloudflare Worker `outpost-09-rooms` giữ 
 
 Để cập nhật máy chủ phòng sau khi sửa `worker/index.js`, chạy `npm run deploy:rooms` trong terminal đã đăng nhập Wrangler. Để cập nhật game, đẩy mã lên `main`; GitHub Actions sẽ build và deploy Pages.
 
-Phòng đồng bộ vị trí và trạng thái người chơi. Chủ phòng có thể bật PvP; đạn súng lục và shotgun chỉ gây sát thương trong phạm vi, khi không bị tường, vật cản hoặc xe chặn. Zombie, loot, xe và tiến độ đợt vẫn được mô phỏng riêng trên từng trình duyệt.
+Phòng đồng bộ vị trí và trạng thái người chơi. Chủ phòng là máy mô phỏng đợt zombie và gửi trạng thái zombie cho cả phòng; phát bắn, sát thương zombie và các đòn zombie trúng người cũng được truyền qua Worker. Chủ phòng có thể bật PvP; đạn súng lục và shotgun chỉ gây sát thương trong phạm vi, khi không bị tường, vật cản hoặc xe chặn. Loot và xe vẫn được mô phỏng riêng trên từng trình duyệt.
 
 ## Điều khiển
 
