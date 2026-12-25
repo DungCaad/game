@@ -4,7 +4,7 @@ import {createChainsaw} from './chainsaw.mjs';
 export const ITEMS=['hands','gun','pickaxe','shovel','light','chainsaw','shotgun','axe'];
 export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
   const hand=hero.getObjectByName('mixamorigRightHand_048');
-  if(!hand) return {select(){},setStowed(){},poseGrip(){},restorePose(){},poseAim(){},poseCarry(){},poseBag(){},poseDig(){},poseSaw(){},poseShotgun(){},poseReload(){},poseStrike(){},poseLoot(){},poseRepair(){},getMuzzle(){return null;}};
+  if(!hand) return {select(){},setStowed(){},poseGrip(){},restorePose(){},poseAim(){},poseCarry(){},poseBag(){},poseDig(){},poseSaw(){},poseShotgun(){},poseReload(){},poseStrike(){},poseLoot(){},poseRepair(){},poseHeal(){},getMuzzle(){return null;}};
   const upper=hero.getObjectByName('mixamorigRightArm_046');
   const fore=hero.getObjectByName('mixamorigRightForeArm_047');
   const leftUpper=hero.getObjectByName('mixamorigLeftArm_022');
@@ -447,5 +447,9 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
     // Kneel beside the engine and alternate short hand movements at the work surface.
     poseLoot(ax,az,weight,time*1.35,reach);
   }
-  return {select,setStowed,poseGrip,restorePose,poseAim,poseTorch,animateTorch,poseCarry,poseBag,poseDig,poseSaw,poseShotgun,poseReload,poseStrike,poseLoot,poseRepair,getMuzzle};
+  function poseHeal(ax,az,weight,time) {
+    // Kneel and make quick, small wrapping motions close to the torso.
+    poseLoot(ax,az,weight,time*1.7,.18);
+  }
+  return {select,setStowed,poseGrip,restorePose,poseAim,poseTorch,animateTorch,poseCarry,poseBag,poseDig,poseSaw,poseShotgun,poseReload,poseStrike,poseLoot,poseRepair,poseHeal,getMuzzle};
 }

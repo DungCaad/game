@@ -156,6 +156,7 @@ const vehicleVisuals=[];
 let houses;
 let equipmentPack, shotgunAsset, equipment, selected=0, damageFlash=0;
 let aimBlend=0,flashLeft=0,lastFlash=0,lootBlend=0,lootDirX=0,lootDirZ=1,lootReach=.85,lastLoot=0;
+let healBlend=0,lastHealComplete=0,lastHealInterrupted=0;
 let craftBlend=0,digBlend=0,cookBlend=0,lastDig={aimX:0,aimZ:1,progress:0};
 let shotgunKick=0;
 let playerDeath=null;
@@ -253,7 +254,7 @@ async function load() {
 
 let game, player, mode = 'intro', hero, heroMixer, heroAction, directionalSteps;
 const remotePlayers=new Map();
-let multiplayerSocket=null,multiplayerId=null,networkTick=0,roomCode='';
+let multiplayerSocket=null,multiplayerId=null,roomHostId=null,pvpEnabled=false,networkTick=0,roomCode='';
 const MULTIPLAYER_ENDPOINT='https://outpost-09-rooms.0116476089dung.workers.dev';
 let lastHeroX=0,lastHeroZ=0,walkX=0,walkZ=0;
 let backpedalling=false;
@@ -309,16 +310,55 @@ function createRemotePlayer(state) {
   const label=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(nameCanvas),transparent:true,depthTest:false}));
   label.position.y=2.45;label.scale.set(1.35,.34,1);model.add(label);
   scene.add(model);
-  const remote={model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,moving:false,item:state.item||0,dead:false};
+  const remote={model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,
+    moving:false,firing:!!state.firing,item:state.item||0,dead:false,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1};
   remote.action=animateClip(mixer,survivorClips,'idle');if(remote.action) remote.action.play();
   remotePlayers.set(state.id,remote);return remote;
 }
 function applyRemoteState(state) {
   if(!state || state.id===multiplayerId || !Number.isFinite(state.x) || !Number.isFinite(state.z)) return;
   const remote=remotePlayers.get(state.id)||createRemotePlayer(state);
+  if(remote.lastShot!==undefined && state.shot!==remote.lastShot && pvpEnabled) applyPvpHit(remote,state);
+  remote.lastShot=state.shot;remote.aimX=state.aimX||remote.aimX;remote.aimZ=state.aimZ||remote.aimZ;
   remote.name=state.name;remote.targetX=state.x;remote.targetZ=state.z;remote.targetYaw=state.yaw||0;
-  remote.moving=!!state.moving;remote.dead=!!state.dead;
+  remote.moving=!!state.moving;remote.firing=!!state.firing;remote.dead=!!state.dead;
   if(remote.item!==state.item){remote.item=state.item;remote.equipment.select(ITEMS[state.item]||ITEMS[0]);}
+}
+function applyPvpHit(remote,state) {
+  if(!game || !player || player.hp<=0 || remote.dead || !['gun','shotgun'].includes(ITEMS[state.item])) return;
+  const sx=remote.x,sz=remote.z,dx=OutpostGame.delta(player.x,sx),dz=OutpostGame.delta(player.z,sz);
+  const distance=Math.hypot(dx,dz),range=state.item===6?22*.8/3:22*.8;
+  if(distance<.05 || distance>range) return;
+  const ax=state.aimX,az=state.aimZ,projection=dx*ax+dz*az;
+  if(projection<=0 || projection>range || game.blocked(sx,1.1,sz,dx,dz)) return;
+  const steps=Math.ceil(distance/.1);
+  for(let i=1;i<steps;i++) {
+    const point={x:OutpostGame.wrap(sx+dx*i/steps),z:OutpostGame.wrap(sz+dz*i/steps)};
+    if(game.cars.some(car=>OutpostGame.carDistance(point,car)<.88)) return;
+    const obstacle=game.nearestObstacle(point,.3);
+    if(obstacle && game.doorDistance(point,obstacle)<=(obstacle.streetProp?obstacle.radius+.06:obstacle.maxHp===80?.28:.09)) return;
+  }
+  let damage=0;
+  if(state.item===1) {
+    const side=Math.abs(dx*az-dz*ax);if(side<=.48) damage=8;
+  } else {
+    for(let pellet=0;pellet<7;pellet++) {
+      const angle=(pellet/6-.5)*.28,ca=Math.cos(angle),sa=Math.sin(angle);
+      const px=ax*ca+az*sa,pz=az*ca-ax*sa;
+      if(dx*px+dz*pz>0 && Math.abs(dx*pz-dz*px)<=.48) damage+=12;
+    }
+  }
+  if(!damage) return;
+  player.hp=Math.max(0,player.hp-damage);damageFlash=1;
+  if(game.healing){game.healing=null;game.healInterrupted++;}
+  audio.play('hurt',.85,.3);notice('Bị người chơi bắn trúng · -'+damage+' máu');
+}
+function updateRoomSettings(hostId,pvp) {
+  roomHostId=hostId;pvpEnabled=!!pvp;
+  const button=$('pvp-toggle');button.hidden=false;button.disabled=multiplayerId!==roomHostId;
+  button.textContent='Bắn nhau: '+(pvpEnabled?'Bật':'Tắt');
+  button.title=button.disabled?'Chủ phòng mới đổi được chế độ bắn nhau':'Bật hoặc tắt sát thương giữa người chơi';
+  button.classList.toggle('pvp-on',pvpEnabled);
 }
 function removeRemotePlayer(id) {
   const remote=remotePlayers.get(id);if(!remote)return;
@@ -342,17 +382,23 @@ function connectRoom(code) {
   });
   socket.addEventListener('message',event=>{
     let packet;try{packet=JSON.parse(event.data);}catch{return;}
-    if(packet.type==='welcome') {multiplayerId=packet.id;for(const remote of packet.players||[])applyRemoteState(remote);$('room-count').textContent=(1+(packet.players||[]).length)+'/8 người';}
+    if(packet.type==='welcome') {
+      multiplayerId=packet.id;updateRoomSettings(packet.hostId,packet.pvp);
+      for(const remote of packet.players||[])applyRemoteState(remote);
+      $('room-count').textContent=(1+(packet.players||[]).length)+'/8 người';
+    }
     else if(packet.type==='joined'||packet.type==='state') {
       applyRemoteState(packet.player);
       if(packet.type==='joined') $('room-count').textContent=(1+remotePlayers.size)+'/8 người';
     }
     else if(packet.type==='left') {removeRemotePlayer(packet.id);$('room-count').textContent=(1+remotePlayers.size)+'/8 người';}
+    else if(packet.type==='room-settings') updateRoomSettings(packet.hostId,packet.pvp);
   });
   socket.addEventListener('error',()=>{$('online-status').textContent='Không kết nối được máy chủ. Hãy thử lại.';});
   socket.addEventListener('close',event=>{
     if(multiplayerSocket!==socket)return;
     multiplayerSocket=null;multiplayerId=null;
+    roomHostId=null;pvpEnabled=false;$('pvp-toggle').hidden=true;
     for(const id of remotePlayers.keys())removeRemotePlayer(id);
     $('room-badge').hidden=true;
     if(mode==='playing') $('online-status').textContent=event.code===409?'Phòng đã đủ 8 người.':'Mất kết nối phòng chơi.';
@@ -363,7 +409,8 @@ function syncRoomState(dt) {
   networkTick+=dt;
   if(networkTick<.08)return;networkTick=0;
   multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:hero?.rotation.y||0,
-    moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,dead:player.hp<=0,item:selected}}));
+    moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,dead:player.hp<=0,item:selected,
+    shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing}}));
 }
 const playerMarker = new THREE.Mesh(
   new THREE.RingGeometry(.36,.43,32),
@@ -387,7 +434,8 @@ function createGame() {
   }
   vehicle=vehicleVisuals[game.car.id].object;
   aimBlend=0;flashLeft=0;lastFlash=0;shotgunKick=0;muzzleFlash.visible=false;
-  lootBlend=0;lootDirX=0;lootDirZ=1;lootReach=.85;lastLoot=0;craftBlend=digBlend=cookBlend=0;
+  lootBlend=0;healBlend=0;lastHealComplete=game.healComplete;lastHealInterrupted=game.healInterrupted;
+  lootDirX=0;lootDirZ=1;lootReach=.85;lastLoot=0;craftBlend=digBlend=cookBlend=0;
   carSpeed=0;carYaw=-Math.PI/4;
   for(const car of game.cars) vehicleVisuals[car.id].shade=-1;
   player = game.player;
@@ -427,6 +475,8 @@ function syncModels(dt) {
   }
   lootBlend=THREE.MathUtils.clamp(lootBlend+(game.looting?dt*2.5:-dt*3),0,1);
   const lootWeight=smoothStep(lootBlend);
+  healBlend=THREE.MathUtils.clamp(healBlend+(game.healing?dt*2.7:-dt*4),0,1);
+  const healWeight=smoothStep(healBlend);
   cookBlend=THREE.MathUtils.clamp(cookBlend+(game.cooking?dt*3:-dt*4),0,1);
   const cookFire=game.cooking && game.campfires.find(f=>Math.hypot(OutpostGame.delta(f.x,player.x),OutpostGame.delta(f.z,player.z))<=2.5);
   const cookX=cookFire?OutpostGame.delta(cookFire.x,player.x):player.aimX;
@@ -442,7 +492,7 @@ function syncModels(dt) {
   digBlend=THREE.MathUtils.clamp(digBlend+(game.digging?dt*6:-dt*6),0,1);
   if(game.digging) lastDig={aimX:game.digging.aimX,aimZ:game.digging.aimZ,progress:game.digging.elapsed/game.digging.duration};
   hero.visible = player.hp > 0 && !game.driving;
-  hero.position.set(player.x, player.y-.48*Math.max(lootWeight,repairWeight,craftWeight,cookBlend), player.z);
+  hero.position.set(player.x, player.y-.48*Math.max(lootWeight,healWeight,repairWeight,craftWeight,cookBlend), player.z);
   for(const remote of remotePlayers.values()) {
     if(Number.isFinite(remote.targetX)) {
       remote.x=near(remote.x,player.x)+(near(remote.targetX,player.x)-near(remote.x,player.x))*Math.min(1,dt*12);
@@ -454,6 +504,11 @@ function syncModels(dt) {
     if(clip && clip!==remote.action){remote.action?.fadeOut(.16);clip.reset().fadeIn(.16).play();remote.action=clip;}
     if(clip && remote.moving)clip.timeScale=1;
     remote.mixer.update(dt);
+    remote.equipment.restorePose();remote.equipment.poseGrip();
+    if(remote.firing && (remote.item===1||remote.item===6)) {
+      if(remote.item===6)remote.equipment.poseShotgun(remote.aimX,remote.aimZ,1);
+      else remote.equipment.poseAim(remote.aimX,remote.aimZ,1);
+    }
   }
   for(const car of game.cars) {
     const object=vehicleVisuals[car.id].object;
@@ -495,13 +550,14 @@ function syncModels(dt) {
   directionalSteps?.pose(walkX,walkZ,hero.rotation.y,dt);
   const aiming=firing && (selected===1 || selected===6) && !game.reload && !game.shotgunReload && !game.looting && !game.repairing && !game.driving && mode==='playing';
   aimBlend=THREE.MathUtils.clamp(aimBlend+(aiming?dt*9:-dt*5),0,1);
-  equipment?.setStowed(!!game.carriedBag || cookBlend>.03 || craftWeight>.03 || !!game.crafting || lootWeight>.03 || !!game.looting || repairBlend>.03 || !!game.repairing);
+  equipment?.setStowed(!!game.carriedBag || cookBlend>.03 || craftWeight>.03 || !!game.crafting || lootWeight>.03 || !!game.looting || healWeight>.03 || !!game.healing || repairBlend>.03 || !!game.repairing);
   if(game.carriedBag) equipment?.poseBag(player.aimX,player.aimZ);
   else if(cookBlend>0) {
     const len=Math.hypot(cookX,cookZ)||1;
     equipment?.poseLoot(cookX/len,cookZ/len,smoothStep(cookBlend),game.elapsed,.5);
   }
   else if(craftWeight>0) equipment?.poseLoot(player.aimX,player.aimZ,craftWeight,game.crafting?.elapsed||game.elapsed,.35);
+  else if(healWeight>0) equipment?.poseHeal(player.aimX,player.aimZ,healWeight,game.healing?.elapsed||game.elapsed);
   else if(digBlend>0 && selected===3) {
     equipment?.poseCarry(lastDig.aimX,lastDig.aimZ);
     equipment?.poseDig(lastDig.aimX,lastDig.aimZ,lastDig.progress,smoothStep(digBlend));
@@ -824,6 +880,7 @@ function setMode(next) {
   if(!active) $('vehicle-prompt').hidden=true;
   if(!active) $('car-status').hidden=true;
   if(!active) $('repair-prompt').hidden=true;
+  if(!active) $('heal-prompt').hidden=true;
   if(!active) $('loot-prompt').hidden=true;
   if(!active) $('bag-status').hidden=true;
   $('hotbar').hidden=!active;
@@ -870,6 +927,10 @@ $('copy-room').addEventListener('click',async()=>{
   try {await navigator.clipboard.writeText(roomCode);$('copy-room').textContent='Đã chép';setTimeout(()=>$('copy-room').textContent='Sao chép mã',1400);}
   catch {$('copy-room').textContent=roomCode;}
 });
+$('pvp-toggle').addEventListener('click',()=>{
+  if(!multiplayerSocket || multiplayerId!==roomHostId)return;
+  multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
+});
 $('pause').addEventListener('click', () => { if (mode === 'playing') setMode('paused'); });
 function toggleTownMap() {
   const dialog=$('town-map');
@@ -903,7 +964,11 @@ window.addEventListener('keydown', e => {
       input();firing=false;
       notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags || !game.sand ? 'Cần túi vải và cát' : 'Không thể làm bao lúc này');
     }
-    if (e.code === 'KeyH') notice(game.action('heal') ? 'Đã hồi máu' : 'Không thể dùng túi cứu thương');
+    if (e.code === 'KeyH') {
+      const cancelling=!!game.healing,ok=game.action('heal');
+      notice(ok?(cancelling?'Đã hủy băng bó':'Đang băng bó · đứng yên 3,2 giây'):
+        player.medkits<=0?'Hết túi cứu thương':'Không thể băng bó lúc này');
+    }
     if(e.code==='KeyZ') consumeSupply('eat');
     if(e.code==='KeyX') consumeSupply('drink');
     if(e.code==='KeyC') cookMeat();
@@ -979,6 +1044,12 @@ function updateHud() {
   $('car-status').hidden=!game.driving&&!nearCar;
   $('repair-prompt').hidden=!game.repairing;
   $('repair-bar').style.width=(game.repairing?100*game.repairing.elapsed/game.repairing.duration:0)+'%';
+  $('heal-prompt').hidden=!game.healing;
+  if(game.healing) {
+    const progress=THREE.MathUtils.clamp(game.healing.elapsed/game.healing.duration,0,1);
+    $('heal-prompt').querySelector('strong').textContent='Đang băng bó · '+Math.max(0,game.healing.duration-game.healing.elapsed).toFixed(1)+'s';
+    $('heal-bar').style.width=(progress*100)+'%';
+  }
   const loot=game.looting,lootTarget=game.lootTarget();
   $('loot-prompt').hidden=!loot&&!game.cooking&&!lootTarget&&selected!==7;
   $('loot-label').textContent=game.cooking?'Đang nướng · C để hủy':loot?'Đang lục · Q để hủy':lootTarget?.carcass?'Q · Lấy thịt hươu':lootTarget?.container?'Q · Lục tủ hàng':
@@ -1026,6 +1097,8 @@ function step(dt) {
   const previousHp=player.hp;
   game.tick(dt);
   updateAudio(dt);
+  if(game.healComplete!==lastHealComplete){lastHealComplete=game.healComplete;notice('Băng bó xong · +45 sức khỏe');}
+  if(game.healInterrupted!==lastHealInterrupted){lastHealInterrupted=game.healInterrupted;notice('Băng bó bị gián đoạn');}
   if(game.repairComplete!==lastRepair) {lastRepair=game.repairComplete;notice('Đã sửa xe · +35 độ bền');}
   if(game.lootResult && game.lootResult.id!==lastLoot) {
     lastLoot=game.lootResult.id;

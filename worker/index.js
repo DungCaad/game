@@ -31,20 +31,34 @@ export class GameRoom {
     const connected = [...this.state.getWebSockets()].length;
     if (connected >= MAX_PLAYERS) return new Response('Room full', { status: 409 });
 
+    let hostId=await this.state.storage.get('hostId');
+    const active=[...this.state.getWebSockets()].map(ws=>ws.deserializeAttachment()).filter(Boolean);
+    if(!hostId || !active.some(player=>player.id===hostId)) hostId=active[0]?.id||id;
+    await this.state.storage.put('hostId',hostId);
+    const pvp=!!(await this.state.storage.get('pvp'));
+
     this.state.acceptWebSocket(server);
-    const player = { id, name, x: 0, z: 0, yaw: 0, moving: false, dead: false, item: 0, updated: Date.now() };
+    const player = { id, name, x: 0, z: 0, yaw: 0, moving: false, dead: false, item: 0, shot: 0, aimX: 0, aimZ: 1, firing: false, updated: Date.now() };
     server.serializeAttachment(player);
     this.players.set(server, player);
-    server.send(JSON.stringify({ type: 'welcome', id, code: url.pathname.split('/').pop(), players: this.snapshot(server) }));
+    server.send(JSON.stringify({ type: 'welcome', id, hostId, pvp, code: url.pathname.split('/').pop(), players: this.snapshot(server) }));
     this.broadcast({ type: 'joined', player }, server);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(socket, message) {
+  async webSocketMessage(socket, message) {
     let packet;
     try { packet = JSON.parse(message); } catch { return; }
-    if (!packet || packet.type !== 'state' || typeof packet.player !== 'object') return;
     const prev = socket.deserializeAttachment() || this.players.get(socket);
+    if(packet?.type==='room-settings' && prev) {
+      const hostId=await this.state.storage.get('hostId');
+      if(prev.id!==hostId) return;
+      const pvp=packet.pvp===true;
+      await this.state.storage.put('pvp',pvp);
+      this.broadcast({type:'room-settings',hostId,pvp});
+      return;
+    }
+    if (!packet || packet.type !== 'state' || typeof packet.player !== 'object') return;
     if (!prev) return;
     const player = {
       id: prev.id,
@@ -55,6 +69,10 @@ export class GameRoom {
       moving: packet.player.moving === true,
       dead: packet.player.dead === true,
       item: Math.max(0, Math.min(7, Math.round(safeNumber(packet.player.item, prev.item)))),
+      shot: Math.max(0, Math.round(safeNumber(packet.player.shot,prev.shot))),
+      aimX: safeNumber(packet.player.aimX,prev.aimX),
+      aimZ: safeNumber(packet.player.aimZ,prev.aimZ),
+      firing: packet.player.firing===true,
       updated: Date.now()
     };
     socket.serializeAttachment(player);
@@ -62,8 +80,8 @@ export class GameRoom {
     this.broadcast({ type: 'state', player });
   }
 
-  webSocketClose(socket) { this.remove(socket); }
-  webSocketError(socket) { this.remove(socket); }
+  async webSocketClose(socket) { await this.remove(socket); }
+  async webSocketError(socket) { await this.remove(socket); }
 
   snapshot(except) {
     return [...this.state.getWebSockets()].filter(ws => ws !== except)
@@ -78,10 +96,20 @@ export class GameRoom {
     }
   }
 
-  remove(socket) {
+  async remove(socket) {
     const player = socket.deserializeAttachment() || this.players.get(socket);
     this.players.delete(socket);
-    if (player) this.broadcast({ type: 'left', id: player.id });
+    if (player) {
+      this.broadcast({ type: 'left', id: player.id });
+      const hostId=await this.state.storage.get('hostId');
+      if(player.id===hostId) {
+        const next=[...this.state.getWebSockets()].filter(ws=>ws!==socket).map(ws=>ws.deserializeAttachment()).find(Boolean);
+        const nextHost=next?.id||null;
+        await this.state.storage.put('hostId',nextHost);
+        if(nextHost) this.broadcast({type:'room-settings',hostId:nextHost,pvp:!!(await this.state.storage.get('pvp'))});
+        else await this.state.storage.put('pvp',false);
+      }
+    }
   }
 }
 

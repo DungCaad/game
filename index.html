@@ -30,7 +30,7 @@
       <div class="stage-shade"></div>
       <div class="location"><span class="live-dot"></span> KHU VỰC 09 / SINH TỒN</div>
       <div id="day-status">Ban ngày · Trời tối sau 60s</div>
-      <div id="room-badge" hidden>PHÒNG <strong id="room-badge-code"></strong><button id="copy-room" type="button">Sao chép mã</button><span id="room-count">1/8 người</span></div>
+      <div id="room-badge" hidden>PHÒNG <strong id="room-badge-code"></strong><button id="copy-room" type="button">Sao chép mã</button><button id="pvp-toggle" type="button" hidden>Bắn nhau: Tắt</button><span id="room-count">1/8 người</span></div>
       <aside id="survival-status" aria-label="Lương thực và nước" hidden>
         <div class="survival-row stamina-row">
           <div><small>SỨC BỀN</small><span class="meter" id="stamina-meter" role="progressbar" aria-label="Sức bền" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="stamina-bar"></b></span></div>
@@ -57,6 +57,7 @@
       <div id="door-status" hidden></div>
       <div id="bag-status" hidden></div>
       <div id="repair-prompt" hidden><strong>Đang sửa xe · F để hủy</strong><span class="meter"><b id="repair-bar"></b></span></div>
+      <div id="heal-prompt" hidden><strong>Đang băng bó</strong><span class="meter"><b id="heal-bar"></b></span></div>
       <div id="loot-prompt" hidden>
         <strong id="loot-label">Q · Lục túi zombie</strong>
         <span id="loot-progress" class="meter" hidden><b id="loot-bar"></b></span>
@@ -95,7 +96,7 @@
       </section>
       <div id="game-hud" class="game-hud" hidden>
         <div class="hud-box" id="health-status"><small>SỨC KHỎE</small><span class="meter" id="health-meter" role="progressbar" aria-label="Sức khỏe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="hp-bar"></b></span></div>
-        <div class="hud-box"><small>ĐẠN</small><strong id="ammo">24 / 72</strong></div>
+        <div class="hud-box"><small>ĐẠN</small><strong id="ammo">10 / 72</strong></div>
         <div class="hud-box"><small>TÚI CỨU THƯƠNG</small><strong id="medkits">3</strong></div>
         <div class="hud-box" id="saw-status" hidden><small>NHIÊN LIỆU CƯA</small><strong id="saw-fuel"></strong><span class="meter"><b id="saw-fuel-bar"></b></span><small id="saw-cans"></small></div>
         <div class="hud-box" id="shotgun-status" hidden><small>ĐẠN SHOTGUN</small><strong id="shotgun-ammo">6 / 18</strong></div>
@@ -125,7 +126,7 @@
     <p>Các toán cướp có 4–8 người, mang súng ngắn, súng trường, shotgun, rìu, gậy hoặc dao. Mỗi toán luôn có ít nhất một tên cầm súng trường, một tên cầm rìu và một tên cầm shotgun. Chúng đóng trại quanh bản đồ, có hàng rào, lều và tháp canh. Chúng nhìn thấy bạn ở phía trước trong 10 m, phía sau trong 2 m. Người phát hiện sẽ hô “Có người!” và đồng bọn trong phạm vi 5 m truyền tiếp cảnh báo. Chúng đuổi và tấn công, rồi bỏ cuộc khi bạn cách xa hơn 50 m. Một số tên có thể cướp xe và lái đuổi theo.</p>
     <p>Độ bền vật phẩm hiển thị bằng vạch nhỏ dưới ô trên thanh đồ. Súng giảm độ bền mỗi phát, đồ cận chiến theo lần đánh, cưa máy theo thời gian sử dụng. Khi hết độ bền, lục xác để tìm đồ sửa hoặc thay thế.</p>
     <p>WASD hoặc phím mũi tên để di chuyển. Di chuột để ngắm và giữ chuột trái để bắn.</p>
-    <p>R để nạp năng lượng, Space để lướt, H để dùng túi cứu thương. Mỗi 5 zombie bị hạ sẽ thưởng một túi.</p>
+    <p>Súng lục có 10 viên mỗi băng; shotgun có tầm bắn bằng một phần ba súng lục. R để nạp, Space để lướt. Nhấn H để băng bó trong 3,2 giây và hồi 45 máu; di chuyển, bắn hoặc bị đánh sẽ làm gián đoạn. Mỗi 5 zombie bị hạ sẽ thưởng một túi.</p>
     <p>Cuộn chuột hoặc nhấn 1–7 để đổi vật phẩm. Giữ chuột trái để sử dụng món đang chọn.</p>
     <p>Chọn shotgun bằng phím 7. Giữ chuột trái để bắn, nhấn R để nạp. Có thể tìm đạn shotgun khi lục xác.</p>
     <p>Chọn cưa máy bằng phím 6. Giữ chuột trái để chạy cưa, nhấn R để châm từ can dự trữ. Bình chạy được 18 giây và chỉ mang tối đa 2 can. Có thể tìm thêm can khi lục xác.</p>
@@ -138,7 +139,7 @@
     <p>Đến gần tủ trong cửa hàng và nhấn Q để lục. Rìu có sẵn từ đầu. Chọn rìu bằng phím 8, dùng chuột trái chặt cây. Khi có ít nhất 2 gỗ, nhấn chuột phải vào đất trống gần bạn để tạo lửa trại.</p>
     <p>Lái đủ nhanh để tông zombie. Xe mất độ bền khi va chạm hoặc bị tấn công và tiêu hao xăng khi chạy. Nhấn E để tiếp xăng. Xuống xe, đứng gần và nhấn F để sửa trong 3,5 giây. Di chuyển hoặc nhấn F lần nữa để hủy. Mỗi 5 zombie bị hạ sẽ nhận thêm một bộ sửa và một can xăng nếu còn chỗ.</p>
     <p>Nhấn M để xem bản đồ toàn khu. Mũi tên trắng chỉ hướng nhân vật, màu công trình được giải thích trong chú giải.</p>
-    <p>Esc để tạm dừng. Sống sót qua càng nhiều đợt càng tốt.</p>
+    <p>Esc để tạm dừng. Trong phòng nhiều người, chủ phòng có thể bật hoặc tắt sát thương giữa người chơi bằng nút Bắn nhau. Sống sót qua càng nhiều đợt càng tốt.</p>
     <button id="close-guide" class="primary">Đã hiểu</button>
   </dialog>
   <script src="./navigation.js"></script>

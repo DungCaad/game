@@ -36,7 +36,7 @@ GitHub Pages phục vụ game tĩnh; Cloudflare Worker `outpost-09-rooms` giữ 
 
 Để cập nhật máy chủ phòng sau khi sửa `worker/index.js`, chạy `npm run deploy:rooms` trong terminal đã đăng nhập Wrangler. Để cập nhật game, đẩy mã lên `main`; GitHub Actions sẽ build và deploy Pages.
 
-Phiên bản phòng hiện đồng bộ vị trí, hướng nhìn, trạng thái di chuyển, vật phẩm đang cầm và trạng thái sống của người chơi. Zombie, loot, xe, sát thương và tiến độ đợt vẫn được mô phỏng riêng trên từng trình duyệt; đây là nền phòng trực tuyến, chưa phải một thế giới co-op có trạng thái chung.
+Phòng đồng bộ vị trí và trạng thái người chơi. Chủ phòng có thể bật PvP; đạn súng lục và shotgun chỉ gây sát thương trong phạm vi, khi không bị tường, vật cản hoặc xe chặn. Zombie, loot, xe và tiến độ đợt vẫn được mô phỏng riêng trên từng trình duyệt.
 
 ## Điều khiển
 
@@ -49,7 +49,7 @@ Phiên bản phòng hiện đồng bộ vị trí, hướng nhìn, trạng thái
 | R | Nạp đạn hoặc làm bao cát khi cầm xẻng |
 | Q | Quỳ lục túi xác zombie ở gần / hủy lục |
 | G | Vác bao cát hoặc đồ ven đường ở gần / đặt theo hướng ngắm |
-| H | Dùng túi cứu thương |
+| H | Băng bó 3,2 giây để hồi 45 máu; di chuyển, bắn hoặc bị trúng đòn sẽ ngắt |
 | E / F | Tiếp xăng khi ở gần hoặc đang lái / sửa xe khi đứng gần |
 | Space | Lướt |
 | Esc | Tạm dừng / tiếp tục |
@@ -74,7 +74,7 @@ Nhấn F khi đứng gần xe để sửa trong 3,5 giây, hồi 35 độ bền 
 
 Chọn cưa máy bằng 6, giữ chuột trái để chạy và nhấn R để châm nhiên liệu. Bình cưa dùng được 18 giây, mang tối đa 2 can dự trữ. Có thể nhặt can từ xác zombie.
 
-Chọn shotgun bằng 7, giữ chuột trái để bắn và nhấn R để nạp. Shotgun có 6 viên mỗi lần nạp và đạn dự trữ riêng. Có thể nhặt đạn shotgun từ xác zombie.
+Súng lục có 10 viên mỗi băng. Chọn shotgun bằng 7, giữ chuột trái để bắn và nhấn R để nạp. Shotgun có 6 viên mỗi lần nạp, tầm bắn bằng một phần ba súng lục và đạn dự trữ riêng. Có thể nhặt đạn shotgun từ xác zombie.
 
 ## Âm thanh
 

@@ -14,6 +14,7 @@ function doorPoint(p,d) {
 const CAR_HALF_WIDTH=.84,CAR_HALF_LENGTH=2.3;
 const CAR_HEIGHT=1.85;
 const TOOL_DURABILITY={axe:60,shovel:30,gun:300,pickaxe:120,light:80,chainsaw:180,shotgun:180};
+const PISTOL_MAGAZINE=10,PLAYER_BULLET_SPEED=22,PISTOL_RANGE=PLAYER_BULLET_SPEED*.8,SHOTGUN_RANGE=PISTOL_RANGE/3;
 const DEFAULT_RAIDER_BASES=[[-100,-70],[100,-55],[-100,25],[100,75],[10,-90],[10,100]];
 const RAIDER_WEAPONS=[
   {name:'pistol',range:32,cooldown:.8,damage:8,ranged:true},
@@ -187,7 +188,7 @@ class Game {
       return false;
     });
     this.player = {x:0,y:0,z:0,hp:100,stamina:100,hunger:100,hydration:100,rations:2,waterBottles:2,rawMeat:0,cookedMeat:0,
-      ammo:24,reserveAmmo:72,medkits:3,kills:0,aimX:0,aimZ:1};
+      ammo:PISTOL_MAGAZINE,reserveAmmo:72,medkits:3,kills:0,aimX:0,aimZ:1};
     this.enemies=[];this.shots=[];this.corpses=[];this.stains=[];this.bloodBursts=[];this.sequence=0;this.stainSequence=0;
     this.raiders=[];this.raiderGroups=[];this.raiderSpeech=[];this.raiderSequence=0;
     this.raiderBases=raiderBases;
@@ -199,7 +200,7 @@ class Game {
     this.cooldown=this.reload=this.dash=this.dashWait=0;
     this.staminaRest=STAMINA_REST_DELAY;
     this.melee=null;this.swingSide=-1;
-    this.looting=null;this.lootResult=null;this.lootSequence=0;
+    this.looting=null;this.lootResult=null;this.lootSequence=0;this.healing=null;this.healComplete=0;this.healInterrupted=0;
     this.repairing=null;this.repairComplete=0;
     this.sawFuel=SAW_TANK;this.sawCans=1;this.sawReload=0;this.sawRunning=false;this.sawHitClock=0;
     this.shotgunAmmo=6;this.shotgunReserve=18;this.shotgunReload=0;this.shotgunCooldown=0;
@@ -815,14 +816,18 @@ class Game {
       this.looting={id:target.lootId||target.id,elapsed:0,duration:2.2,startX:this.player.x,startZ:this.player.z,
         endX:wrap(this.player.x+dx/d*step),endZ:wrap(this.player.z+dz/d*step)};return true;
     }
-    if(action==='reload' && !this.reload && !this.looting && !this.repairing && p.ammo<24 && p.reserveAmmo>0){this.reload=1.4;return true;}
+    if(action==='reload' && !this.reload && !this.looting && !this.repairing && p.ammo<PISTOL_MAGAZINE && p.reserveAmmo>0){this.reload=1.4;return true;}
     if(action==='sawReload' && !this.sawReload && !this.looting && !this.repairing && !this.driving && this.sawCans>0 && this.sawFuel<SAW_TANK) {
       this.sawReload=1.8;this.sawRunning=false;return true;
     }
     if(action==='shotgunReload' && !this.shotgunReload && !this.looting && !this.repairing && !this.driving && this.shotgunAmmo<6 && this.shotgunReserve>0) {
       this.shotgunReload=2.4;return true;
     }
-    if(action==='heal' && p.medkits>0 && p.hp<100){p.medkits--;p.hp=Math.min(100,p.hp+45);return true;}
+    if(action==='heal' && this.healing){this.healing=null;return true;}
+    if(action==='heal' && p.medkits>0 && p.hp<100 && !this.driving && !this.looting && !this.repairing &&
+      !this.melee && !this.digging && !this.crafting && !this.cooking) {
+      p.medkits--;this.healing={elapsed:0,duration:3.2};return true;
+    }
     if(action==='eat' && p.rations>0 && p.hunger<100) {
       p.rations--;p.hunger=Math.min(100,p.hunger+35);return true;
     }
@@ -1100,6 +1105,7 @@ class Game {
   }
   tick(dt) {
     if(this.phase==='ended') return;
+    const startingHp=this.player.hp;
     const previousTime=this.elapsed;
     this.elapsed+=dt;
     for(const c of this.deerCarcasses) c.age+=dt;
@@ -1153,6 +1159,15 @@ class Game {
       }
     }
     const p=this.player, input=(this.carriedBag || this.digging || this.crafting || this.cooking)?{...this.input,firing:false}:this.input;
+    if(this.healing) {
+      if(this.driving || this.looting || this.repairing || Math.hypot(input.x,input.z)>.1 || input.firing) {
+        this.healing=null;this.healInterrupted++;
+      }
+      else {
+        this.healing.elapsed+=dt;
+        if(this.healing.elapsed>=this.healing.duration) {p.hp=Math.min(100,p.hp+45);this.healing=null;this.healComplete++;}
+      }
+    }
     if(this.cooking) {
       if(this.driving || Math.hypot(input.x,input.z)>.1 || !this.nearCampfire()) this.cooking=null;
       else {
@@ -1218,7 +1233,7 @@ class Game {
     }
     for(const field of ['cooldown','dash','dashWait']) this[field]=Math.max(0,this[field]-dt);
     if(this.reload>0){this.reload-=dt;if(this.reload<=0){
-      const amount=Math.min(24-p.ammo,p.reserveAmmo);p.ammo+=amount;p.reserveAmmo-=amount;this.reload=0;
+      const amount=Math.min(PISTOL_MAGAZINE-p.ammo,p.reserveAmmo);p.ammo+=amount;p.reserveAmmo-=amount;this.reload=0;
     }}
     if(this.looting) {
       const c=this.getLootObject(this.looting.id);
@@ -1258,7 +1273,8 @@ class Game {
       const angle=Math.atan2(p.aimX,p.aimZ);
       for(let i=0;i<7;i++) {
         const a=angle+(this.random()-.5)*.28;
-        const shot={id:++this.sequence,x,y,z,dx:Math.sin(a)*22,dz:Math.cos(a)*22,life:.42,damage:12};
+        const shot={id:++this.sequence,x,y,z,dx:Math.sin(a)*PLAYER_BULLET_SPEED,dz:Math.cos(a)*PLAYER_BULLET_SPEED,
+          life:SHOTGUN_RANGE/PLAYER_BULLET_SPEED,damage:12};
         this.shots.push(shot);this.lastShot=shot.id;
       }
       this.lastShotgun=this.lastShot;
@@ -1271,8 +1287,8 @@ class Game {
       const m=input.muzzle;
       const x=m?wrap(m.x):p.x,y=m?m.y:p.y+1.1,z=m?wrap(m.z):p.z;
       const tx=delta(input.aimX,x),tz=delta(input.aimZ,z),length=Math.hypot(tx,tz);
-      const shot={id:++this.sequence,x,y,z,dx:(length>.1?tx/length:p.aimX)*22,
-        dz:(length>.1?tz/length:p.aimZ)*22,life:.8};
+      const shot={id:++this.sequence,x,y,z,dx:(length>.1?tx/length:p.aimX)*PLAYER_BULLET_SPEED,
+        dz:(length>.1?tz/length:p.aimZ)*PLAYER_BULLET_SPEED,life:PISTOL_RANGE/PLAYER_BULLET_SPEED};
       this.shots.push(shot);this.lastShot=shot.id;
       this.emitNoise(p.x,p.z,38);
       if(!p.ammo && p.reserveAmmo>0) this.reload=1.4;
@@ -1400,6 +1416,7 @@ class Game {
     }
     for(const car of this.cars) this.explodeCar(car);
     Wildlife.updateDeer(this,dt,{wrap,delta});
+    if(p.hp<startingHp && this.healing) {this.healing=null;this.healInterrupted++;}
     if(p.hp<=0){this.phase='ended';return;}
     if(this.phase==='attack' && !this.remaining && !this.enemies.length){
       this.phase='waiting';this.timer=12;
