@@ -121,8 +121,12 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 #guide h2{margin:0 0 12px;color:var(--accent)}
 #guide p{color:#c1cec5;font-size:15px}
 #guide .primary{min-width:0;margin-top:16px}
-#touch-controls{position:absolute;inset:auto 14px 16px;z-index:3;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
-#touch-controls button{pointer-events:auto;background:#1b292bdc;border:1px solid #70877a;border-radius:8px;min-width:42px;min-height:42px;touch-action:none}
+#touch-controls{display:none;position:absolute;inset:auto 12px 76px;z-index:6;justify-content:space-between;align-items:end;pointer-events:none;user-select:none;-webkit-user-select:none}
+.touch-stick{width:128px;display:flex;align-items:center;flex-direction:column;gap:5px;pointer-events:auto;touch-action:none}
+.stick-base{position:relative;width:116px;height:116px;border:1px solid #a7c0969c;border-radius:50%;background:radial-gradient(circle,#34473bd9 0%,#192723d9 70%);box-shadow:inset 0 0 0 9px #14211c55,0 2px 12px #0008;touch-action:none}
+.stick-knob{position:absolute;left:50%;top:50%;width:50px;height:50px;transform:translate(-50%,-50%);border:1px solid #d3e7b5;background:radial-gradient(circle at 35% 30%,#b8e979e8,#617c4ce8);border-radius:50%;box-shadow:0 2px 8px #0009;pointer-events:none}
+.touch-stick small{color:#dbe9d4;font-size:8px;letter-spacing:1px;text-shadow:0 1px 4px #000;pointer-events:none}
+.touch-stick#aim-stick .stick-knob{background:radial-gradient(circle at 35% 30%,#ff986de8,#a83c32ee);border-color:#ffc0a8}
 .name-label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}
 #player-name{width:230px;max-width:100%;padding:10px 12px;border:1px solid #455a53;background:#172725;color:var(--ink);border-radius:5px;margin-bottom:12px;font:inherit}
 .countdown{position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:2;padding:9px 15px;background:#152320ed;border:1px solid #57704d;color:var(--accent);font-size:13px;font-weight:800;border-radius:5px;white-space:nowrap}
@@ -156,3 +160,4 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 .map-legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
 .map-legend i{width:10px;height:10px;border-radius:2px;background:var(--map-color)}
 @media(max-width:600px){#radar{width:105px;height:105px;right:10px;bottom:82px}#map-toggle{right:10px;bottom:193px;font-size:10px}}
+@media (pointer:coarse) and (max-width:1100px){#touch-controls{display:flex}#radar{top:92px;bottom:auto}#map-toggle{top:182px;bottom:auto}}

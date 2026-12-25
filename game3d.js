@@ -723,6 +723,7 @@ const aimPoint = new THREE.Vector3();
 const cameraFocus = new THREE.Vector3(0, 1, 0);
 const cameraOffset = new THREE.Vector3(6, 9, 6);
 let firing = false, hasPointer = false, last = 0, noticeTimer;
+let touchMoveInput=null,touchAimInput=null;
 function notice(text) {
   $('notice').textContent = text; $('notice').classList.add('show');
   clearTimeout(noticeTimer);
@@ -758,6 +759,44 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   renderer.domElement.addEventListener(event, () => { firing = false; });
 }
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+function touchWorldVector(x,y) {
+  const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+  const up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
+  const vector=right.multiplyScalar(x).addScaledVector(up,-y);vector.y=0;
+  if(vector.lengthSq()>.0001)vector.normalize();
+  return vector;
+}
+for(const [id,kind] of [['move-stick','move'],['aim-stick','aim']]) {
+  const stick=$(id),base=stick.querySelector('.stick-base'),knob=stick.querySelector('.stick-knob');
+  const movePointer=e=>{
+    if(stick.dataset.pointerId!==String(e.pointerId))return;
+    const rect=base.getBoundingClientRect(),radius=(rect.width-50)/2;
+    let dx=e.clientX-(rect.left+rect.width/2),dy=e.clientY-(rect.top+rect.height/2);
+    const length=Math.hypot(dx,dy);if(length>radius){dx=dx/length*radius;dy=dy/length*radius;}
+    knob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+    const x=dx/radius,y=dy/radius,magnitude=Math.hypot(x,y);
+    if(kind==='move') touchMoveInput=magnitude<.12?null:{x,y};
+    else {
+      touchAimInput=magnitude<.16?null:{x,y};
+      firing=!!touchAimInput;
+      hasPointer=false;
+    }
+  };
+  const endPointer=e=>{
+    if(stick.dataset.pointerId!==String(e.pointerId))return;
+    delete stick.dataset.pointerId;knob.style.transform='translate(-50%,-50%)';
+    if(kind==='move')touchMoveInput=null;
+    else {touchAimInput=null;firing=false;}
+  };
+  stick.addEventListener('pointerdown',e=>{
+    if(mode!=='playing'||stick.dataset.pointerId)return;
+    e.preventDefault();stick.dataset.pointerId=String(e.pointerId);stick.setPointerCapture(e.pointerId);movePointer(e);
+  });
+  stick.addEventListener('pointermove',movePointer);
+  stick.addEventListener('pointerup',endPointer);
+  stick.addEventListener('pointercancel',endPointer);
+  stick.addEventListener('lostpointercapture',endPointer);
+}
 function toggleVehicle(target=null) {
   if(mode!=='playing' || !vehicle) return;
   if(game.carriedBag) {notice('Chuột trái để đặt vật đang vác');return;}
@@ -813,8 +852,8 @@ renderer.domElement.addEventListener('pointerdown',e=>{
 });
 function drive(dt) {
   if(!game.driving || !vehicle) return;
-  const throttle=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
-  const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  const throttle=THREE.MathUtils.clamp(Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-(touchMoveInput?.y||0),-1,1);
+  const steer=THREE.MathUtils.clamp(Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+(touchMoveInput?.x||0),-1,1);
   if(throttle && game.car.fuel>0) carSpeed=THREE.MathUtils.clamp(carSpeed+throttle*10*dt,-5,14);
   else carSpeed*=Math.exp(-2*dt);
   if(Math.abs(carSpeed)<.03) carSpeed=0;
@@ -835,7 +874,16 @@ function input() {
   const right = keys.has('KeyD') || keys.has('ArrowRight');
   const u = Number(up)-Number(down), r = Number(right)-Number(left);
   let ax = player.x + player.aimX * 8, az = player.z + player.aimZ * 8;
-  if (hasPointer) {
+  let moveX=(r-u)*Math.SQRT1_2,moveZ=(-r-u)*Math.SQRT1_2;
+  if(touchMoveInput) {
+    const direction=touchWorldVector(touchMoveInput.x,touchMoveInput.y);
+    moveX+=direction.x*Math.min(1,Math.hypot(touchMoveInput.x,touchMoveInput.y));
+    moveZ+=direction.z*Math.min(1,Math.hypot(touchMoveInput.x,touchMoveInput.y));
+  }
+  if(touchAimInput) {
+    const direction=touchWorldVector(touchAimInput.x,touchAimInput.y);
+    ax=player.x+direction.x*8;az=player.z+direction.z*8;
+  } else if (hasPointer) {
     aimPlane.constant = -(player.y + .9);
     aimRay.setFromCamera(pointer, camera);
     if (aimRay.ray.intersectPlane(aimPlane, aimPoint)) { ax = aimPoint.x; az = aimPoint.z; }
@@ -848,7 +896,7 @@ function input() {
     }
   }
   const muzzle=firing && (selected===1 || selected===6) && aimBlend>=.9 ? equipment?.getMuzzle()?.position : null;
-  game.setInput({ x: game.driving?0:(r-u)*Math.SQRT1_2, z: game.driving?0:(-r-u)*Math.SQRT1_2,
+  game.setInput({ x: game.driving?0:moveX, z: game.driving?0:moveZ,
     aimX:ax,aimZ:az,muzzle,firing:firing&&!game.carriedBag&&!game.driving&&!game.looting&&!game.repairing&&repairBlend<.03&&lootBlend<.03&&((selected!==1&&selected!==6)||!!muzzle),item:ITEMS[selected] });
 }
 function consumeSupply(action) {
@@ -869,6 +917,7 @@ $('cook-meat').addEventListener('click',cookMeat);
 $('eat-meat').addEventListener('click',()=>consumeSupply('eatMeat'));
 function setMode(next) {
   mode = next; firing = false; keys.clear();
+  if(next!=='playing') {touchMoveInput=null;touchAimInput=null;}
   document.querySelector('.shell').classList.toggle('in-game',mode==='playing'||mode==='paused'||mode==='dying');
   if(next!=='playing') audio.stopLoops();
   const active = mode === 'playing';
@@ -884,6 +933,7 @@ function setMode(next) {
   if(!active) $('loot-prompt').hidden=true;
   if(!active) $('bag-status').hidden=true;
   $('hotbar').hidden=!active;
+  $('touch-controls').hidden=!active;
   $('pause').disabled = !active;
   if (mode === 'paused') {
     $('intro-title').innerHTML = 'Tạm<br><em>dừng.</em>';

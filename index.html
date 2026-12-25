@@ -104,6 +104,14 @@
       </div>
       <canvas id="radar" width="200" height="200" aria-label="Bản đồ nhỏ" hidden></canvas>
       <button id="map-toggle" type="button" hidden>Bản đồ · M</button>
+      <div id="touch-controls" hidden aria-label="Điều khiển cảm ứng">
+        <div class="touch-stick" id="move-stick" aria-label="Cần di chuyển">
+          <div class="stick-base"><span class="stick-knob"></span></div><small>DI CHUYỂN</small>
+        </div>
+        <div class="touch-stick" id="aim-stick" aria-label="Cần ngắm và bắn">
+          <div class="stick-base"><span class="stick-knob"></span></div><small>NGẮM · BẮN</small>
+        </div>
+      </div>
     </main>
   </div>
   <dialog id="town-map">
@@ -125,7 +133,7 @@
     <p>Ban ngày kéo dài 60 giây, ban đêm 90 giây. Zombie chỉ xuất hiện vào ban đêm. Zombie còn sống sẽ tiếp tục đuổi bạn khi trời sáng.</p>
     <p>Các toán cướp có 4–8 người, mang súng ngắn, súng trường, shotgun, rìu, gậy hoặc dao. Mỗi toán luôn có ít nhất một tên cầm súng trường, một tên cầm rìu và một tên cầm shotgun. Chúng đóng trại quanh bản đồ, có hàng rào, lều và tháp canh. Chúng nhìn thấy bạn ở phía trước trong 10 m, phía sau trong 2 m. Người phát hiện sẽ hô “Có người!” và đồng bọn trong phạm vi 5 m truyền tiếp cảnh báo. Chúng đuổi và tấn công, rồi bỏ cuộc khi bạn cách xa hơn 50 m. Một số tên có thể cướp xe và lái đuổi theo.</p>
     <p>Độ bền vật phẩm hiển thị bằng vạch nhỏ dưới ô trên thanh đồ. Súng giảm độ bền mỗi phát, đồ cận chiến theo lần đánh, cưa máy theo thời gian sử dụng. Khi hết độ bền, lục xác để tìm đồ sửa hoặc thay thế.</p>
-    <p>WASD hoặc phím mũi tên để di chuyển. Di chuột để ngắm và giữ chuột trái để bắn.</p>
+    <p>WASD hoặc phím mũi tên để di chuyển; trên điện thoại dùng cần trái để chạy. Di chuột hoặc dùng cần phải để ngắm và bắn.</p>
     <p>Súng lục có 10 viên mỗi băng; shotgun có tầm bắn bằng một phần ba súng lục. R để nạp, Space để lướt. Nhấn H để băng bó trong 3,2 giây và hồi 45 máu; di chuyển, bắn hoặc bị đánh sẽ làm gián đoạn. Mỗi 5 zombie bị hạ sẽ thưởng một túi.</p>
     <p>Cuộn chuột hoặc nhấn 1–7 để đổi vật phẩm. Giữ chuột trái để sử dụng món đang chọn.</p>
     <p>Chọn shotgun bằng phím 7. Giữ chuột trái để bắn, nhấn R để nạp. Có thể tìm đạn shotgun khi lục xác.</p>
