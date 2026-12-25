@@ -1,0 +1,17 @@
+{
+  "name": "outpost-09",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Single-player 3D zombie survival",
+  "scripts": {
+    "start": "node server.js",
+    "build:pages": "node scripts/build-pages.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  }
+}

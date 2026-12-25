@@ -1,0 +1,11 @@
+node_modules/
+.playwright-mcp/
+.env
+*.log
+coverage/
+playwright-report/
+test-results/
+dist/
+# Original prototype remains local.
+/apocalypse_game.html
+/weapons/KH4980_PTT_NA.docx

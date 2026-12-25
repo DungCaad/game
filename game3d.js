@@ -1,0 +1,1053 @@
+import * as THREE from 'three';
+import { createSurvivorModel } from './survivor-model.mjs';
+import { createDirectionalSteps } from './directional-steps.mjs';
+import { createEquipment, ITEMS } from './equipment.mjs';
+import { createZombieRig, walkZombie, createZombieAttack } from './zombie-rig.mjs';
+import { makeGroundTexture } from './ground-texture.mjs';
+import { createVehicleEffects } from './vehicle-effects.mjs';
+import { prepareHouses, TOWN_HOUSE_LAYOUT } from './houses.mjs';
+import { createTownProps, TOWN_ROADS } from './town.mjs';
+import { drawTownMap } from './town-map.mjs';
+import { createSurvivalResources } from './survival-resources.mjs';
+import { createDeerVisuals } from './deer-visuals.mjs';
+import { createGroupVisuals } from './rob-visuals.mjs';
+import { createBanditBases, BANDIT_BASES } from './raider-camps.mjs';
+import { createFlameFactory } from './flame-asset.mjs';
+import { createSandbags } from './sandbags.mjs';
+import { GameAudio } from './game-audio.mjs';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+
+const $ = id => document.getElementById(id);
+const audio=new GameAudio();
+audio.load();
+document.addEventListener('pointerdown',()=>audio.unlock());
+$('audio-toggle').addEventListener('click',()=>{
+  if(!audio.available) {notice('Chưa có tệp âm thanh trong thư mục audio');return;}
+  audio.setMuted(!audio.muted);audio.unlock();
+  $('audio-toggle').textContent=audio.muted?'🔇':'🔊';
+  $('audio-toggle').setAttribute('aria-pressed',String(audio.muted));
+  $('audio-toggle').setAttribute('aria-label',audio.muted?'Bật âm thanh':'Tắt âm thanh');
+});
+const viewport = $('viewport');
+const scene = new THREE.Scene();
+let deerVisuals,groupVisuals,flameFactory;
+let sandbagVisuals;
+let storeBuilding,townProps,resources,banditBases;
+scene.background = new THREE.Color(0x9eb5b1);
+scene.fog = new THREE.FogExp2(0x9eb5b1, .012);
+const camera = new THREE.PerspectiveCamera(44, 1, .1, 250);
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (error) {
+  $('connection').textContent = 'Không khởi tạo được WebGL. Hãy thử trình duyệt khác có hỗ trợ WebGL.';
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+viewport.appendChild(renderer.domElement);
+const hemisphere=new THREE.HemisphereLight(0xddeff4, 0x555b42, 2);
+scene.add(hemisphere);
+const sun = new THREE.DirectionalLight(0xffe5b4, 2.7);
+sun.position.set(-18, 34, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 95 });
+sun.shadow.bias = -.0005;
+scene.add(sun, sun.target);
+const lightPalette={day:new THREE.Color(0x9eb5b1),night:new THREE.Color(0x101c32),dusk:new THREE.Color(0xd39a73),
+  skyDay:new THREE.Color(0xddeff4),skyNight:new THREE.Color(0x91aee4),
+  groundDay:new THREE.Color(0x555b42),groundNight:new THREE.Color(0x252c42),
+  sunDay:new THREE.Color(0xffe5b4),sunNight:new THREE.Color(0xa9c4ff)};
+function updateDaylight(elapsed) {
+  const {daylight}=OutpostGame.worldClock(elapsed),p=lightPalette;
+  scene.background.copy(p.night).lerp(p.day,daylight).lerp(p.dusk,daylight*(1-daylight)*.9);
+  scene.fog.color.copy(scene.background);scene.fog.density=.022+(.012-.022)*daylight;
+  hemisphere.color.copy(p.skyNight).lerp(p.skyDay,daylight);
+  hemisphere.groundColor.copy(p.groundNight).lerp(p.groundDay,daylight);
+  hemisphere.intensity=.55+1.45*daylight;
+  sun.color.copy(p.sunNight).lerp(p.sunDay,daylight);sun.intensity=.65+2.05*daylight;
+}
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600),
+  new THREE.MeshStandardMaterial({ map: makeGroundTexture(THREE), roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = 0;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const glow = new THREE.MeshStandardMaterial({color:0xb9ee79,emissive:0x699c3f,emissiveIntensity:1.8});
+const raiderTracer=new THREE.MeshBasicMaterial({color:0xffa23b,toneMapped:false});
+const vehicleEffects=[];
+const muzzleFlash=new THREE.Group();
+const flashMaterial=new THREE.MeshBasicMaterial({color:0xffbc55,transparent:true,opacity:.9,
+  blending:THREE.AdditiveBlending,depthWrite:false});
+const flashCore=new THREE.Mesh(new THREE.OctahedronGeometry(1),flashMaterial);
+flashCore.scale.set(.085,.085,.23);flashCore.position.z=.12;muzzleFlash.add(flashCore);
+const flashSpike=new THREE.Mesh(new THREE.ConeGeometry(.065,.42,5),flashMaterial);
+flashSpike.rotation.x=Math.PI/2;flashSpike.position.z=.21;muzzleFlash.add(flashSpike);
+const flashLight=new THREE.PointLight(0xffa344,0,5,2);
+muzzleFlash.add(flashLight);muzzleFlash.visible=false;scene.add(muzzleFlash);
+const carSparks=new THREE.Group(),sparkMaterial=new THREE.MeshBasicMaterial({color:0xffb65a});
+const sparkShape=new THREE.OctahedronGeometry(1);
+for(let i=0;i<9;i++) carSparks.add(new THREE.Mesh(sparkShape,sparkMaterial));
+carSparks.visible=false;scene.add(carSparks);
+function updateCarSparks() {
+  const hit=game?.carImpact;
+  carSparks.visible=!!hit && !!player;
+  if(!hit || !player) return;
+  carSparks.position.set(player.x+OutpostGame.delta(hit.x,player.x),hit.y,player.z+OutpostGame.delta(hit.z,player.z));
+  const t=hit.age/.24;
+  carSparks.children.forEach((spark,i)=>{
+    const a=i*2.399+hit.id*.7,v=.35+(i%3)*.22;
+    spark.position.set(Math.cos(a)*v*t,((i%4)*.3+.35)*t-1.1*t*t,Math.sin(a)*v*t);
+    spark.scale.set(.014*(1-t),.055*(1-t),.014*(1-t));spark.rotation.z=a;
+  });
+}
+
+const loader = new GLTFLoader();
+function normalized(gltf, target, axis = 'height') {
+  // Skinned assets can have a tiny bind-pose box and a much larger animated pose.
+  // Measure the posed vertices before centering and scaling the model.
+  const animated = axis === 'height' && gltf.animations.length > 0;
+  if (animated) {
+    const pose = new THREE.AnimationMixer(gltf.scene);
+    pose.clipAction(gltf.animations[0]).play();
+    pose.update(.01);
+  }
+  gltf.scene.updateMatrixWorld(true);
+  let bounds = new THREE.Box3().setFromObject(gltf.scene, animated);
+  if (animated) {
+    // Some rigs include tiny meshes near the origin and the visible body
+    // farther up the rig. Exclude those tiny meshes when measuring height.
+    const parts = [];
+    gltf.scene.traverse(o => {
+      if (o.isMesh) {
+        const box = new THREE.Box3().setFromObject(o, true);
+        parts.push({mesh:o,box,size:box.getSize(new THREE.Vector3()).length()});
+      }
+    });
+    const largest = Math.max(...parts.map(p=>p.size));
+    const bodyBounds = new THREE.Box3();
+    for (const part of parts) {
+      if (part.size >= largest*.05) bodyBounds.union(part.box);
+      else part.mesh.visible = false;
+    }
+    if (!bodyBounds.isEmpty()) bounds = bodyBounds;
+  }
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const shift = new THREE.Group(), root = new THREE.Group();
+  shift.position.set(-center.x, -bounds.min.y, -center.z);
+  shift.add(gltf.scene); root.add(shift);
+  root.scale.setScalar(target / Math.max(.000001, axis === 'height' ? size.y : Math.max(size.x, size.z)));
+  return root;
+}
+function shadows(object, cast, receive) {
+  object.traverse(o => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = receive; } });
+}
+let survivorTemplate, survivorClips = [], zombieTemplates = [], zombieClips = [], vehicle,carTemplate,explosionAsset;
+const vehicleVisuals=[];
+let houses;
+let equipmentPack, shotgunAsset, equipment, selected=0, damageFlash=0;
+let aimBlend=0,flashLeft=0,lastFlash=0,lootBlend=0,lootDirX=0,lootDirZ=1,lootReach=.85,lastLoot=0;
+let craftBlend=0,digBlend=0,cookBlend=0,lastDig={aimX:0,aimZ:1,progress:0};
+let shotgunKick=0;
+let playerDeath=null;
+let repairBlend=0,repairDirX=0,repairDirZ=1,repairReach=1,lastRepair=0;
+let carYaw=-Math.PI/4, carSpeed=0;
+const charColor=new THREE.Color(0x211a17);
+function prepareCar(gltf) {
+  gltf.scene.updateMatrixWorld(true);
+  const bounds=new THREE.Box3();
+  gltf.scene.traverse(mesh=>{
+    if(!mesh.isMesh) return;
+    if(/plane001/i.test(mesh.name)) {mesh.visible=false;return;}
+    bounds.union(new THREE.Box3().setFromObject(mesh,true));
+    mesh.castShadow=true;mesh.receiveShadow=true;
+  });
+  const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+  const shift=new THREE.Group(),root=new THREE.Group();
+  shift.position.set(-center.x,-bounds.min.y,-center.z);
+  shift.add(gltf.scene);
+  root.add(shift);
+  root.scale.setScalar(4.8/Math.max(size.x,size.z));
+  return root;
+}
+function createCarVisual(id) {
+  const object=carTemplate.clone(true),paint=[],copies=new Map();
+  const tints=[[1,.95,.87],[.78,.91,1],[.95,.77,.70],[.78,.94,.78],[.92,.88,1],
+    [1,.87,.70],[.74,.86,.93],[.94,.94,.82],[.90,.74,.76]];
+  const tint=new THREE.Color().setRGB(...tints[id%tints.length]);
+  const copy=m=>{
+    if(!copies.has(m)) {
+      const material=m.clone();
+      if(material.color) {
+        material.color.multiply(tint);paint.push({material,base:material.color.clone()});
+      }
+      copies.set(m,material);
+    }
+    return copies.get(m);
+  };
+  object.traverse(o=>{
+    if(o.isMesh) o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
+  });
+  scene.add(object);return {object,paint,shade:-1};
+}
+let loaded = false;
+async function load() {
+  try {
+    const paths = ['main/main.glb','zombie/zombie_1.glb','zombie/zombie_2.glb','car/old_rusty_car.glb','weapons/weapons.glb','map/home_1.glb','weapons/simple_old_shotgun.glb','map/sandbag.glb','car/explosion.glb',
+      'map/store_shop.glb','map/fence.glb','map/electrical__box.glb','map/security_room__parking.glb','map/source_engine_street_objects.glb',
+      'map/tree.glb','map/camp_fire.glb','npc/deer.glb','weapons/flame.glb'];
+    let count = 0;
+    const assets = await Promise.all(paths.map(async path => {
+      const asset = await loader.loadAsync(new URL(path,import.meta.url).href);
+      $('connection').textContent = 'Đã tải ' + (++count) + ' / ' + paths.length + ' mô hình';
+      return asset;
+    }));
+    const survivor=createSurvivorModel(assets[0]);
+    survivorTemplate=survivor.root; survivorClips=survivor.clips;
+    zombieTemplates = [createZombieRig(assets[1],1.65), normalized(assets[2],1.7)];
+    zombieClips = [assets[1].animations, assets[2].animations];
+    zombieTemplates.forEach(m => shadows(m, true, true));
+    carTemplate=prepareCar(assets[3]);explosionAsset=assets[8];
+    houses=prepareHouses(THREE,assets[5],scene,{layout:TOWN_HOUSE_LAYOUT});
+    storeBuilding=prepareHouses(THREE,assets[9],scene,{
+      layout:[[25,-12,0,1.05,'store']],regionNames:['Object_10']});
+    townProps=createTownProps(THREE,scene,{fence:assets[10],power:assets[11],guard:assets[12],street:assets[13]});
+    banditBases=createBanditBases(THREE,scene,assets[10],assets[15],cloneSkeleton);
+    flameFactory=createFlameFactory(THREE,assets[17]);
+    resources=createSurvivalResources(THREE,scene,assets[14],assets[15],storeBuilding,{
+      shapes:[...houses.mapShapes,...storeBuilding.mapShapes,...townProps.mapShapes,...banditBases.mapShapes],
+      roads:TOWN_ROADS,props:townProps.streetProps,flameFactory
+    });
+    deerVisuals=createDeerVisuals(THREE,scene,assets[16]);
+    equipmentPack=assets[4];
+    shotgunAsset=assets[6];
+    sandbagVisuals=createSandbags(THREE,scene,assets[7]);
+    loaded = true;
+    createGame();
+    $('start').disabled = false; $('start').textContent = 'Bắt đầu nhiệm vụ →';
+    $('connection').textContent = 'Khu sinh tồn đã sẵn sàng';
+    // Character scenery loads in the background so the game can start immediately.
+    loader.loadAsync(new URL('rob/rob.glb?v=2',import.meta.url).href)
+      .then(model=>{groupVisuals=createGroupVisuals(THREE,scene,[model],survivorTemplate,survivorClips,shotgunAsset,equipmentPack);})
+      .catch(error=>console.warn('Không tải được mô hình nhóm nhân vật',error));
+    Promise.all(['tent','chest','lighthouse','barrier'].map(name=>loader.loadAsync(new URL('map/'+name+'.glb',import.meta.url).href)))
+      .then(([tent,chest,lighthouse,barrier])=>banditBases?.setAssets({tent,chest,lighthouse,barrier}))
+      .catch(error=>console.warn('Không tải đủ mô hình căn cứ cướp',error));
+  } catch (error) {
+    console.error(error);
+    $('connection').textContent = 'Không tải được mô hình. Kiểm tra các tệp GLB rồi tải lại trang.';
+    $('start').textContent = 'Tải lại trang';
+    $('start').disabled = false;
+  }
+}
+
+let game, player, mode = 'intro', hero, heroMixer, heroAction, directionalSteps;
+let lastHeroX=0,lastHeroZ=0,walkX=0,walkZ=0;
+let backpedalling=false;
+const enemies = new Map(), shots = new Map(), corpses = new Map(), stains = new Map(), bloodBursts = new Map();
+const bloodMaterial=new THREE.MeshBasicMaterial({color:0x650c14,transparent:true,opacity:.9,toneMapped:false,
+  depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide});
+function makeBloodShape(seed) {
+  let state=seed;
+  const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+  const vertices=[];
+  function blot(cx,cz,rx,rz,n) {
+    const rim=[];
+    for(let i=0;i<n;i++) {
+      const a=i/n*Math.PI*2,r=.72+random()*.4;
+      rim.push([cx+Math.cos(a)*rx*r,0,cz+Math.sin(a)*rz*r]);
+    }
+    for(let i=0;i<n;i++) vertices.push(cx,0,cz,...rim[i],...rim[(i+1)%n]);
+  }
+  blot(0,0,.39,.77,19);
+  for(let i=0;i<8;i++) {
+    const a=random()*Math.PI*2;
+    blot(Math.cos(a)*(.38+random()*.27),Math.sin(a)*(.65+random()*.35),
+      .025+random()*.075,.03+random()*.09,7);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  return geometry;
+}
+const bloodShapes=[11,29,53,97].map(makeBloodShape);
+const bloodDropGeometry=new THREE.SphereGeometry(1,7,5);
+const bloodDropMaterial=new THREE.MeshBasicMaterial({color:0xa31320,toneMapped:false,transparent:true,opacity:.95});
+const smoothStep=t=>{t=THREE.MathUtils.clamp(t,0,1);return t*t*(3-2*t);};
+const near=(value,origin)=>origin+OutpostGame.delta(value,origin);
+function makeEnemyItem(enemy) {
+  const index=enemy.heavy?1:(enemy.id%3===0?0:1);
+  const model=cloneSkeleton(zombieTemplates[index]);
+  if(enemy.heavy) model.scale.multiplyScalar(1.12);
+  const root=new THREE.Group();root.add(model);
+  const mixer=new THREE.AnimationMixer(model);
+  const action=animateClip(mixer,zombieClips[index],'walk');
+  if(action) action.play();
+  scene.add(root);
+  return {root,model,mixer,index,phase:enemy.id*.7,attackRig:createZombieAttack(model,root)};
+}
+const playerMarker = new THREE.Mesh(
+  new THREE.RingGeometry(.36,.43,32),
+  new THREE.MeshBasicMaterial({color:0xb9ed75,side:THREE.DoubleSide})
+);
+playerMarker.rotation.x=-Math.PI/2;
+scene.add(playerMarker);
+function createGame() {
+  repairBlend=0;repairDirX=0;repairDirZ=1;repairReach=1;lastRepair=0;
+  for(const effect of vehicleEffects) effect.reset();
+  if(playerDeath) scene.remove(playerDeath.blood);
+  playerDeath=null;
+  game = new OutpostGame.Game({walls:[...(houses?.walls||[]),...(storeBuilding?.walls||[]),...(townProps?.walls||[]),...(resources?.walls||[]),...(banditBases?.walls||[])],
+    doors:houses?.createDoors()||[],bags:houses?.createBags()||[],streetProps:townProps?.streetProps||[],
+    trees:resources?.trees||[],containers:resources?.containers||[],hazards:banditBases?.hazards||[],
+    raiderBases:BANDIT_BASES,raiderTentAreas:banditBases?.tentAreas||[]});
+  if(!vehicleVisuals.length) for(const car of game.cars) {
+    vehicleVisuals.push(createCarVisual(car.id));
+    const effect=createVehicleEffects(THREE,scene,{poolSize:64});
+    effect.setExplosionModel(explosionAsset);vehicleEffects.push(effect);
+  }
+  vehicle=vehicleVisuals[game.car.id].object;
+  aimBlend=0;flashLeft=0;lastFlash=0;shotgunKick=0;muzzleFlash.visible=false;
+  lootBlend=0;lootDirX=0;lootDirZ=1;lootReach=.85;lastLoot=0;craftBlend=digBlend=cookBlend=0;
+  carSpeed=0;carYaw=-Math.PI/4;
+  for(const car of game.cars) vehicleVisuals[car.id].shade=-1;
+  player = game.player;
+  lastHeroX=player.x;lastHeroZ=player.z;walkX=walkZ=0;backpedalling=false;
+  if (hero) scene.remove(hero);
+  for (const e of enemies.values()) scene.remove(e.root);
+  for (const e of corpses.values()) {scene.remove(e.root);e.mixer.stopAllAction();}
+  for (const s of stains.values()) scene.remove(s);
+  for(const drops of bloodBursts.values()) for(const drop of drops) scene.remove(drop);
+  for (const s of shots.values()) scene.remove(s);
+  enemies.clear(); shots.clear(); corpses.clear(); stains.clear();bloodBursts.clear();
+  hero = cloneSkeleton(survivorTemplate);
+  equipment=createEquipment(hero,equipmentPack,shotgunAsset,flameFactory);
+  if(selected===3) selectItem(0);
+  equipment.select(ITEMS[selected]);
+  scene.add(hero);
+  heroMixer = new THREE.AnimationMixer(hero);
+  directionalSteps=createDirectionalSteps(hero);
+  heroAction = null;
+  syncModels(0);
+}
+function animateClip(mixer, clips, match) {
+  const clip = clips.find(c => c.name.toLowerCase().includes(match)) || clips[0];
+  return clip ? mixer.clipAction(clip) : null;
+}
+function syncModels(dt) {
+  if (!hero) return;
+  deerVisuals?.update(game,OutpostGame.delta,dt);
+  groupVisuals?.update(game,OutpostGame.delta,OutpostGame.wallCorrection,dt);
+  houses?.updateDoors(game.doors);
+  sandbagVisuals?.update(game,OutpostGame.delta);
+  const lootBody=game.looting && game.getLootObject(game.looting.id);
+  if(lootBody) {
+    const point=game.lootPoint(lootBody);
+    const dx=OutpostGame.delta(point.x,player.x),dz=OutpostGame.delta(point.z,player.z),d=Math.hypot(dx,dz);
+    if(d>.05) {lootDirX=dx/d;lootDirZ=dz/d;lootReach=d;}
+  }
+  lootBlend=THREE.MathUtils.clamp(lootBlend+(game.looting?dt*2.5:-dt*3),0,1);
+  const lootWeight=smoothStep(lootBlend);
+  cookBlend=THREE.MathUtils.clamp(cookBlend+(game.cooking?dt*3:-dt*4),0,1);
+  const cookFire=game.cooking && game.campfires.find(f=>Math.hypot(OutpostGame.delta(f.x,player.x),OutpostGame.delta(f.z,player.z))<=2.5);
+  const cookX=cookFire?OutpostGame.delta(cookFire.x,player.x):player.aimX;
+  const cookZ=cookFire?OutpostGame.delta(cookFire.z,player.z):player.aimZ;
+  if(game.repairing) {
+    const dx=OutpostGame.delta(game.car.x,player.x),dz=OutpostGame.delta(game.car.z,player.z),d=Math.hypot(dx,dz);
+    if(d>.01) {repairDirX=dx/d;repairDirZ=dz/d;repairReach=Math.max(.2,d-.55);}
+  }
+  repairBlend=THREE.MathUtils.clamp(repairBlend+(game.repairing?dt*3:-dt*3),0,1);
+  const repairWeight=smoothStep(repairBlend);
+  craftBlend=game.carriedBag?0:THREE.MathUtils.clamp(craftBlend+(game.crafting?dt*5:-dt*5),0,1);
+  const craftWeight=smoothStep(craftBlend);
+  digBlend=THREE.MathUtils.clamp(digBlend+(game.digging?dt*6:-dt*6),0,1);
+  if(game.digging) lastDig={aimX:game.digging.aimX,aimZ:game.digging.aimZ,progress:game.digging.elapsed/game.digging.duration};
+  hero.visible = player.hp > 0 && !game.driving;
+  hero.position.set(player.x, player.y-.48*Math.max(lootWeight,repairWeight,craftWeight,cookBlend), player.z);
+  for(const car of game.cars) {
+    const object=vehicleVisuals[car.id].object;
+    object.position.set(near(car.x,player.x),0,near(car.z,player.z));
+    object.rotation.y=car.yaw;
+  }
+  vehicle=vehicleVisuals[game.car.id].object;
+  playerMarker.position.set(player.x,player.y+.035,player.z);
+  playerMarker.visible=player.hp>0 && !game.driving;
+  if(!playerDeath) {
+  if(dt>0) {
+    const dx=OutpostGame.delta(player.x,lastHeroX),dz=OutpostGame.delta(player.z,lastHeroZ);
+    const length=Math.hypot(dx,dz);
+    const walking=!game.driving && !game.looting && !game.repairing && length/dt>.35;
+    walkX=walking?dx/length:0;walkZ=walking?dz/length:0;
+    lastHeroX=player.x;lastHeroZ=player.z;
+  }
+  const moving = Math.hypot(walkX,walkZ) > .1;
+  const attack=game.melee;
+  const facing=cookFire ? Math.atan2(cookX,cookZ) : game.digging ? Math.atan2(game.digging.aimX,game.digging.aimZ) :
+    repairWeight>0 ? Math.atan2(repairDirX,repairDirZ) : lootWeight>0 ? Math.atan2(lootDirX,lootDirZ) :
+    attack ? Math.atan2(attack.aimX,attack.aimZ) :
+    !hasPointer && moving && !firing ? Math.atan2(walkX,walkZ) : Math.atan2(player.aimX,player.aimZ);
+  const turn=Math.atan2(Math.sin(facing-hero.rotation.y),Math.cos(facing-hero.rotation.y));
+  hero.rotation.y+=(firing || attack ? turn : turn*(1-Math.exp(-24*dt)));
+  const next=animateClip(heroMixer,survivorClips,moving?'jog':'idle');
+  const forwardSpeed=walkX*Math.sin(hero.rotation.y)+walkZ*Math.cos(hero.rotation.y);
+  backpedalling=moving && (backpedalling?forwardSpeed<-.15:forwardSpeed<-.4);
+  if(next && next!==heroAction) {
+    if(heroAction) heroAction.fadeOut(.2);
+    next.reset();
+    if(backpedalling) next.time=next.getClip().duration;
+    next.fadeIn(.2).play();heroAction=next;
+  }
+  if(moving && next) next.timeScale=(backpedalling?-1.25:1)*(game.carriedBag ? .55 : 1);
+  equipment?.restorePose();
+  directionalSteps?.restore();
+  heroMixer.update(dt);
+  directionalSteps?.pose(walkX,walkZ,hero.rotation.y,dt);
+  const aiming=firing && (selected===1 || selected===6) && !game.reload && !game.shotgunReload && !game.looting && !game.repairing && !game.driving && mode==='playing';
+  aimBlend=THREE.MathUtils.clamp(aimBlend+(aiming?dt*9:-dt*5),0,1);
+  equipment?.setStowed(!!game.carriedBag || cookBlend>.03 || craftWeight>.03 || !!game.crafting || lootWeight>.03 || !!game.looting || repairBlend>.03 || !!game.repairing);
+  if(game.carriedBag) equipment?.poseBag(player.aimX,player.aimZ);
+  else if(cookBlend>0) {
+    const len=Math.hypot(cookX,cookZ)||1;
+    equipment?.poseLoot(cookX/len,cookZ/len,smoothStep(cookBlend),game.elapsed,.5);
+  }
+  else if(craftWeight>0) equipment?.poseLoot(player.aimX,player.aimZ,craftWeight,game.crafting?.elapsed||game.elapsed,.35);
+  else if(digBlend>0 && selected===3) {
+    equipment?.poseCarry(lastDig.aimX,lastDig.aimZ);
+    equipment?.poseDig(lastDig.aimX,lastDig.aimZ,lastDig.progress,smoothStep(digBlend));
+  }
+  else if(repairWeight>0) equipment?.poseRepair(repairDirX,repairDirZ,repairWeight,game.elapsed,repairReach);
+  else if(lootWeight>0) equipment?.poseLoot(lootDirX,lootDirZ,lootWeight,game.elapsed,lootReach);
+  else if(selected===6 && game.shotgunReload>0) equipment?.poseReload(player.aimX,player.aimZ,1-game.shotgunReload/2.4);
+  else if(selected===6 && aimBlend>0) equipment?.poseShotgun(player.aimX,player.aimZ,smoothStep(aimBlend));
+  else if(selected===5) {
+    if(game.sawReload>0) equipment?.poseReload(player.aimX,player.aimZ,1-game.sawReload/1.8);
+    else equipment?.poseSaw(player.aimX,player.aimZ,game.sawRunning?1:.82,game.sawRunning,game.elapsed);
+  }
+  else if(selected===1 && game.reload>0) equipment?.poseReload(player.aimX,player.aimZ,1-game.reload/1.4);
+  else if(selected===2) {
+    const dir=game.melee || {aimX:player.aimX,aimZ:player.aimZ};
+    equipment?.poseCarry(dir.aimX,dir.aimZ);
+    if(game.melee) equipment?.poseStrike(game.melee);
+  }
+  else if(selected===3 && !game.melee) equipment?.poseCarry(player.aimX,player.aimZ);
+  else if(selected===4) {
+    const dir=game.melee || {aimX:player.aimX,aimZ:player.aimZ};
+    equipment?.poseTorch(dir.aimX,dir.aimZ);
+    if(game.melee) equipment?.poseStrike(game.melee);
+  }
+  else if(selected===7) {
+    const dir=game.melee || {aimX:player.aimX,aimZ:player.aimZ};
+    equipment?.poseCarry(dir.aimX,dir.aimZ);
+    if(game.melee) equipment?.poseStrike(game.melee);
+  }
+  else if(game.melee) equipment?.poseStrike(game.melee);
+  else if(aimBlend>0) equipment?.poseAim(player.aimX,player.aimZ,smoothStep(aimBlend));
+  equipment?.poseGrip();
+  equipment?.animateTorch(game.elapsed);
+  if(game.lastShot && game.lastShot!==lastFlash) {
+    lastFlash=game.lastShot;flashLeft=game.lastShotgun===game.lastShot ? .12 : .075;
+    if(game.lastShotgun===game.lastShot) shotgunKick=1;
+  }
+  else flashLeft=Math.max(0,flashLeft-dt);
+  shotgunKick=Math.max(0,shotgunKick-dt*5);
+  if(selected===6 && shotgunKick>0 && !game.repairing && !game.looting) hero.rotation.y+=Math.sin(shotgunKick*Math.PI)*.018;
+  const muzzle=flashLeft>0 && (selected===1 || selected===6) ? equipment?.getMuzzle() : null;
+  muzzleFlash.visible=!!muzzle;
+  if(muzzle) {
+    muzzleFlash.position.copy(muzzle.position);muzzleFlash.quaternion.copy(muzzle.rotation);
+    const strength=flashLeft/(selected===6 ? .12 : .075);
+    muzzleFlash.scale.setScalar((selected===6?1.7:1)*(.55+.45*strength));flashLight.intensity=45*strength;
+  }
+  } else equipment?.restorePose();
+  if(playerDeath) {
+    const fall=smoothStep(playerDeath.age/.65);
+    hero.visible=playerDeath.age<60;
+    hero.position.set(player.x,player.y+.22*fall,player.z);
+    hero.rotation.set(fall*1.48,playerDeath.yaw,0,'YXZ');
+    playerMarker.visible=false;
+    equipment?.setStowed(true);muzzleFlash.visible=false;
+    const scale=Math.max(.01,smoothStep((playerDeath.age+.06)/.5)*Math.min(1,(60-playerDeath.age)/2));
+    playerDeath.blood.visible=playerDeath.age<60;
+    playerDeath.blood.scale.set(scale,1,scale);
+  }
+  const live = new Set();
+  for (const e of game.enemies) {
+    live.add(e.id);
+    let item = enemies.get(e.id);
+    if (!item) {
+      item=makeEnemyItem(e);enemies.set(e.id,item);
+    }
+    const fall=e.fallLeft>0?Math.min(smoothStep((2.4-e.fallLeft)/.35),smoothStep(e.fallLeft/.6)):0;
+    item.root.position.set(near(e.x,player.x),e.y+.22*fall,near(e.z,player.z));
+    item.root.rotation.set(fall*1.48,e.fallLeft>0?e.fallYaw:
+      Math.atan2(e.faceX??OutpostGame.delta(player.x,e.x),e.faceZ??OutpostGame.delta(player.z,e.z)),0,'YXZ');
+    item.attackRig.restore();
+    if (item.index === 0) {
+      if(!e.fallLeft) {if(!e.attack) item.phase+=dt*e.speed*3.2;walkZombie(item.model,item.phase);}
+    } else if(!e.fallLeft) item.mixer.update(e.attack?dt*.12:dt);
+    if(e.attack && !e.fallLeft) item.attackRig.pose(e.attack.age/OutpostGame.ZOMBIE_ATTACK.duration,e.attack.side);
+  }
+  const dead=new Set();
+  for(const c of game.corpses) {
+    dead.add(c.id);
+    let item=corpses.get(c.id);
+    if(!item) {
+      item=enemies.get(c.id)||makeEnemyItem(c);
+      item.attackRig.restore();
+      enemies.delete(c.id);corpses.set(c.id,item);
+    }
+    const fall=smoothStep(c.age/.55);
+    item.root.position.set(near(c.x,player.x),c.y+.22*fall,near(c.z,player.z));
+    item.root.rotation.set(fall*1.48,c.yaw,0,'YXZ');
+  }
+  for(const [id,item] of corpses) if(!dead.has(id)) {
+    scene.remove(item.root);item.mixer.stopAllAction();corpses.delete(id);
+  }
+  const visibleStains=new Set();
+  for(const s of game.stains) {
+    visibleStains.add(s.id);
+    let mesh=stains.get(s.id);
+    if(!mesh) {
+      mesh=new THREE.Mesh(bloodShapes[s.id%bloodShapes.length],bloodMaterial);
+      scene.add(mesh);stains.set(s.id,mesh);
+    }
+    mesh.position.set(near(s.x,player.x),s.y+.018,near(s.z,player.z));mesh.rotation.y=s.yaw;
+    const scale=(s.size||1)*Math.max(.01,smoothStep((s.age+.08)/.45)*Math.min(1,(60-s.age)/2));
+    mesh.scale.set(scale,1,scale);
+  }
+  for(const [id,mesh] of stains) if(!visibleStains.has(id)) {
+    scene.remove(mesh);stains.delete(id);
+  }
+  const liveBloodBursts=new Set();
+  for(const hit of game.bloodBursts||[]) {
+    liveBloodBursts.add(hit.id);
+    let drops=bloodBursts.get(hit.id);
+    if(!drops) {
+      drops=Array.from({length:hit.count||12},(_,i)=>{
+        let seed=(hit.id*1237+i*719+17)>>>0;
+        const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+        const angle=random()*Math.PI*2,spread=.45+random()*.8;
+        const vx=hit.aimX*(1+random()*.7)+Math.cos(angle)*spread;
+        const vz=hit.aimZ*(1+random()*.7)+Math.sin(angle)*spread;
+        const vy=.8+random()*1.5,size=.025+random()*.025;
+        const drop=new THREE.Mesh(bloodDropGeometry,bloodDropMaterial);
+        drop.userData={vx,vy,vz,size};scene.add(drop);return drop;
+      });
+      bloodBursts.set(hit.id,drops);
+    }
+    const age=hit.age,fade=Math.max(0,1-age/.38);
+    for(const drop of drops) {
+      const v=drop.userData;
+      drop.position.set(near(hit.x,player.x)+v.vx*age,hit.y+v.vy*age-4.5*age*age,
+        near(hit.z,player.z)+v.vz*age);
+      const size=v.size*fade;drop.scale.setScalar(size);drop.visible=age<.38 && drop.position.y>.025;
+    }
+  }
+  for(const [id,drops] of bloodBursts) if(!liveBloodBursts.has(id)) {
+    for(const drop of drops) scene.remove(drop);
+    bloodBursts.delete(id);
+  }
+  for (const [id, item] of enemies) if (!live.has(id)) {
+    scene.remove(item.root); item.mixer.stopAllAction(); enemies.delete(id);
+  }
+  const liveShots = new Set();
+  for (const s of game.shots) {
+    liveShots.add(s.id);
+    let mesh = shots.get(s.id);
+    if (!mesh) {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 6), glow);
+      scene.add(mesh); shots.set(s.id, mesh);
+    }
+    mesh.material=s.owner==='raider'?raiderTracer:glow;
+    mesh.scale.set(.028,.028,s.owner==='raider' ? .2 : .12);
+    mesh.position.set(near(s.x,player.x), s.y, near(s.z,player.z));
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(s.dx,0,s.dz).normalize());
+  }
+  for (const [id, mesh] of shots) if (!liveShots.has(id)) {
+    scene.remove(mesh); mesh.geometry.dispose(); shots.delete(id);
+  }
+}
+
+const keys = new Set();
+const pointer = new THREE.Vector2(0, 0);
+const aimRay = new THREE.Raycaster();
+const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const aimPoint = new THREE.Vector3();
+const cameraFocus = new THREE.Vector3(0, 1, 0);
+const cameraOffset = new THREE.Vector3(6, 9, 6);
+let firing = false, hasPointer = false, last = 0, noticeTimer;
+function notice(text) {
+  $('notice').textContent = text; $('notice').classList.add('show');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => $('notice').classList.remove('show'), 2000);
+}
+function resize() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(viewport);
+resize();
+function setPointer(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1);
+  hasPointer = true;
+}
+renderer.domElement.addEventListener('pointermove', setPointer);
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (mode !== 'playing' || e.button !== 0) return;
+  setPointer(e);
+  if(game.carriedBag) {
+    firing=false;aimRay.setFromCamera(pointer,camera);
+    const point=aimRay.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());
+    if(point) {
+      const x=OutpostGame.delta(point.x,player.x),z=OutpostGame.delta(point.z,player.z),len=Math.hypot(x,z);
+      if(len>.1) {player.aimX=x/len;player.aimZ=z/len;}
+    }
+    notice(game.action('bag')?'Đã đặt vật':'Không thể đặt ở vị trí này');return;
+  }
+  firing = true; renderer.domElement.setPointerCapture(e.pointerId);
+});
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  renderer.domElement.addEventListener(event, () => { firing = false; });
+}
+renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+function toggleVehicle(target=null) {
+  if(mode!=='playing' || !vehicle) return;
+  if(game.carriedBag) {notice('Chuột trái để đặt vật đang vác');return;}
+  if(game.driving) {
+    exitVehicle();notice('Đã xuống xe');
+  } else if((target || game.nearestCar(player)) && game.selectCar(target || game.nearestCar(player))) {
+    if(game.repairing) {notice('Hủy sửa bằng F trước khi vào xe');return;}
+    if(game.car.hp<=0){notice('Xe bị hỏng · Nhấn F để sửa');return;}
+    carYaw=game.car.yaw;carSpeed=0;vehicle=vehicleVisuals[game.car.id].object;
+    game.driving=true;firing=false;notice('Đã vào xe · WASD để lái');
+  } else notice('Hãy đến gần xe để vào');
+}
+function exitVehicle() {
+  game.driving=false;carSpeed=0;
+  player.x=OutpostGame.wrap(game.car.x+Math.cos(carYaw)*2.1);
+  player.z=OutpostGame.wrap(game.car.z-Math.sin(carYaw)*2.1);
+  game.resolveBody(player,.36,Math.cos(carYaw),-Math.sin(carYaw));
+}
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.button!==2) return;
+  e.preventDefault();
+  if(mode!=='playing') return;
+  if(game.driving) {toggleVehicle();return;}
+  if(game.carriedBag) {notice('Chuột trái để đặt vật đang vác');return;}
+  setPointer(e);aimRay.setFromCamera(pointer,camera);
+  const pointed=houses?.pickDoor(aimRay,game.doors);
+  const carNear=game.nearestCar(player);
+  const pointedCar=carNear && game.cars.find(car=>
+    Math.hypot(OutpostGame.delta(player.x,car.x),OutpostGame.delta(player.z,car.z))<=3.2 &&
+    aimRay.intersectObject(vehicleVisuals[car.id].object,true).length>0);
+  if(!pointedCar && !(pointed && game.doorDistance(player,pointed)<=2.5) && game.nearestBag(player)) {
+    firing=false;
+    notice(game.action('bag')?'Đang vác · Chuột trái để đặt':'Không thể vác lúc này');return;
+  }
+  if(selected===7 && !(pointed && game.doorDistance(player,pointed)<=2.5) && !pointedCar) {
+    const point=aimRay.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());
+    input();firing=false;
+    notice(game.action('campfire',point)?'Đã tạo lửa trại · Tốn 2 gỗ':
+      'Cần 2 gỗ và vị trí đất trống gần bạn');return;
+  }
+  if(selected===3 && !(pointed && game.doorDistance(player,pointed)<=2.5) && !pointedCar) {
+    const groundPoint=aimRay.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());
+    if(!groundPoint || Math.hypot(OutpostGame.delta(groundPoint.x,player.x),OutpostGame.delta(groundPoint.z,player.z))>2.5) {
+      notice('Hãy đào ở mặt đất gần bạn');return;
+    }
+    input();firing=false;
+    notice(game.action('dig')?'Đang đào cát':'Không thể đào lúc này');return;
+  }
+  const door=pointed && game.doorDistance(player,pointed)<=2.5 ? pointed : !carNear ? game.nearestDoor(player,2) : null;
+  if(door && game.toggleDoor(door.id)) {
+    notice((door.open?'Đã mở cửa':'Đã đóng cửa')+' · Độ bền '+Math.ceil(door.hp)+'%');
+  } else toggleVehicle(pointedCar || null);
+});
+function drive(dt) {
+  if(!game.driving || !vehicle) return;
+  const throttle=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
+  const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  if(throttle && game.car.fuel>0) carSpeed=THREE.MathUtils.clamp(carSpeed+throttle*10*dt,-5,14);
+  else carSpeed*=Math.exp(-2*dt);
+  if(Math.abs(carSpeed)<.03) carSpeed=0;
+  if(Math.abs(carSpeed)>.3 && steer) {
+    const nextYaw=carYaw-steer*Math.sign(carSpeed)*Math.min(1,Math.abs(carSpeed)/4)*1.7*dt;
+    if(game.turnCar(nextYaw)) carYaw=game.car.yaw;
+  }
+  const hits=game.moveCar(game.car.x+Math.sin(carYaw)*carSpeed*dt,
+    game.car.z+Math.cos(carYaw)*carSpeed*dt,carSpeed,dt);
+  if(game.carBlocked) carSpeed=0;
+  if(hits) carSpeed*=Math.pow(.65,hits);
+  player.x=game.car.x;player.z=game.car.z;player.y=0;
+}
+function input() {
+  const up = keys.has('KeyW') || keys.has('ArrowUp');
+  const down = keys.has('KeyS') || keys.has('ArrowDown');
+  const left = keys.has('KeyA') || keys.has('ArrowLeft');
+  const right = keys.has('KeyD') || keys.has('ArrowRight');
+  const u = Number(up)-Number(down), r = Number(right)-Number(left);
+  let ax = player.x + player.aimX * 8, az = player.z + player.aimZ * 8;
+  if (hasPointer) {
+    aimPlane.constant = -(player.y + .9);
+    aimRay.setFromCamera(pointer, camera);
+    if (aimRay.ray.intersectPlane(aimPlane, aimPoint)) { ax = aimPoint.x; az = aimPoint.z; }
+    let closest = 22;
+    const rect = renderer.domElement.getBoundingClientRect();
+    for (const e of game.enemies) {
+      const v = new THREE.Vector3(near(e.x,player.x), e.y + 1, near(e.z,player.z)).project(camera);
+      const dist = Math.hypot((v.x-pointer.x)*rect.width/2, (v.y-pointer.y)*rect.height/2);
+      if (dist < closest) { closest = dist; ax = near(e.x,player.x); az = near(e.z,player.z); }
+    }
+  }
+  const muzzle=firing && (selected===1 || selected===6) && aimBlend>=.9 ? equipment?.getMuzzle()?.position : null;
+  game.setInput({ x: game.driving?0:(r-u)*Math.SQRT1_2, z: game.driving?0:(-r-u)*Math.SQRT1_2,
+    aimX:ax,aimZ:az,muzzle,firing:firing&&!game.carriedBag&&!game.driving&&!game.looting&&!game.repairing&&repairBlend<.03&&lootBlend<.03&&((selected!==1&&selected!==6)||!!muzzle),item:ITEMS[selected] });
+}
+function consumeSupply(action) {
+  if(mode!=='playing' || !game) return;
+  const ok=game.action(action);
+  notice(ok?(action==='eat'?'Đã ăn · +35 no bụng':action==='eatMeat'?'Đã ăn thịt · +45 no bụng':'Đã uống · +40 nước'):
+    action==='drink'?'Không thể uống lúc này':'Không thể ăn lúc này');
+}
+$('eat-food').addEventListener('click',()=>consumeSupply('eat'));
+$('drink-water').addEventListener('click',()=>consumeSupply('drink'));
+function cookMeat() {
+  if(mode!=='playing' || !game) return;
+  const cancel=!!game.cooking;
+  notice(game.action('cook')?(cancel?'Đã hủy nướng':'Đang nướng thịt · 4 giây'):
+    'Cần thịt sống và đứng gần lửa trại');
+}
+$('cook-meat').addEventListener('click',cookMeat);
+$('eat-meat').addEventListener('click',()=>consumeSupply('eatMeat'));
+function setMode(next) {
+  mode = next; firing = false; keys.clear();
+  document.querySelector('.shell').classList.toggle('in-game',mode==='playing'||mode==='paused'||mode==='dying');
+  if(next!=='playing') audio.stopLoops();
+  const active = mode === 'playing';
+  $('intro').hidden = active || mode==='dying';
+  $('intro-text').hidden = mode==='intro';
+  $('game-hud').hidden = !active; $('radar').hidden = !active; $('countdown').hidden = !active;
+  $('survival-status').hidden=!active;
+  $('map-toggle').hidden=!active;
+  if(!active) $('vehicle-prompt').hidden=true;
+  if(!active) $('car-status').hidden=true;
+  if(!active) $('repair-prompt').hidden=true;
+  if(!active) $('loot-prompt').hidden=true;
+  if(!active) $('bag-status').hidden=true;
+  $('hotbar').hidden=!active;
+  $('pause').disabled = !active;
+  if (mode === 'paused') {
+    $('intro-title').innerHTML = 'Tạm<br><em>dừng.</em>';
+    $('intro-text').textContent = 'Trận đấu đang tạm dừng. Tiếp tục khi bạn sẵn sàng.';
+    $('start').textContent = 'Tiếp tục →';
+  } else if (mode === 'ended') {
+    $('intro-title').innerHTML = 'Kết thúc<br><em>sinh tồn.</em>';
+    $('intro-text').textContent = 'Điểm ' + game.score + ' · Đạt đợt ' + game.wave + ' · Hạ ' + player.kills + ' zombie.';
+    $('start').textContent = 'Chơi lại →';
+  }
+}
+function beginPlayerDeath() {
+  if(playerDeath) return;
+  if(game.driving && vehicle) exitVehicle();
+  game.looting=null;game.melee=null;
+  aimBlend=0;lootBlend=0;flashLeft=0;
+  const yaw=hero.rotation.y;
+  const blood=new THREE.Mesh(bloodShapes[0],bloodMaterial);
+  blood.position.set(player.x+Math.sin(yaw)*.55,player.y+.018,player.z+Math.cos(yaw)*.55);
+  blood.rotation.y=yaw;scene.add(blood);
+  playerDeath={age:0,yaw,blood};
+  setMode('dying');
+}
+$('start').addEventListener('click', () => {
+  if (!loaded) { location.reload(); return; }
+  if (mode === 'ended') createGame();
+  setMode('playing');
+});
+$('pause').addEventListener('click', () => { if (mode === 'playing') setMode('paused'); });
+function toggleTownMap() {
+  const dialog=$('town-map');
+  if(dialog.open) {dialog.close();return;}
+  if(mode!=='playing' || !game) return;
+  firing=false;keys.clear();audio.stopLoops();
+  renderTownMap($('overview-map'),true);
+  dialog.showModal();
+}
+$('map-toggle').addEventListener('click',toggleTownMap);
+$('close-map').addEventListener('click',toggleTownMap);
+window.addEventListener('keydown', e => {
+  if ($('guide').open) return;
+  if($('town-map').open) {
+    if(e.code==='KeyM' && !e.repeat) {e.preventDefault();toggleTownMap();}
+    return;
+  }
+  if(e.code==='KeyM' && mode==='playing' && !e.repeat) {e.preventDefault();toggleTownMap();return;}
+  if (e.code === 'Escape' && !e.repeat && (mode === 'playing' || mode === 'paused')) {
+    setMode(mode === 'playing' ? 'paused' : 'playing'); return;
+  }
+  if (mode !== 'playing') return;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (!e.repeat) {
+    if (/^Digit[1-8]$/.test(e.code)) selectItem(Number(e.code.slice(-1))-1);
+    if (e.code === 'KeyR' && selected===1 && game.action('reload')) notice('Đang nạp năng lượng');
+    if(e.code==='KeyR' && selected===5) notice(game.action('sawReload')?'Đang châm nhiên liệu':'Không thể châm nhiên liệu');
+    if(e.code==='KeyR' && selected===6) notice(game.action('shotgunReload')?'Đang nạp shotgun':'Không thể nạp shotgun');
+    if(e.code==='KeyR' && selected===3) {
+      input();firing=false;
+      notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags || !game.sand ? 'Cần túi vải và cát' : 'Không thể làm bao lúc này');
+    }
+    if (e.code === 'KeyH') notice(game.action('heal') ? 'Đã hồi máu' : 'Không thể dùng túi cứu thương');
+    if(e.code==='KeyZ') consumeSupply('eat');
+    if(e.code==='KeyX') consumeSupply('drink');
+    if(e.code==='KeyC') cookMeat();
+    if(e.code==='KeyV') consumeSupply('eatMeat');
+    if(e.code==='KeyQ') {
+      firing=false;
+      if(!game.action('loot')) notice('Hãy đến gần tủ hàng hoặc xác chưa được lục');
+    }
+    if(e.code==='KeyE' || e.code==='KeyF') {
+      const fuel=e.code==='KeyE';
+      if(!fuel && game.cancelRepair()) {notice('Đã hủy sửa xe');return;}
+      const ok=game.serviceCar(fuel?'fuel':'repair');
+      notice(ok?(fuel?'Đã tiếp nhiên liệu':'Đang sửa xe · F để hủy'):(fuel?'Không thể tiếp nhiên liệu':'Không thể sửa xe'));
+    }
+    if (e.code === 'Space' && !game.driving) { input(); game.action('dash'); }
+  }
+});
+window.addEventListener('keyup', e => keys.delete(e.code));
+window.addEventListener('blur', () => { keys.clear(); firing = false; if (mode === 'playing') setMode('paused'); });
+$('help').addEventListener('click', () => {
+  if (mode === 'playing') setMode('paused');
+  $('guide').showModal();
+});
+$('close-guide').addEventListener('click', () => $('guide').close());
+
+function renderTownMap(canvas,overview) {
+  if(!game || !player) return;
+  drawTownMap(canvas.getContext('2d'),{
+    width:canvas.width,height:canvas.height,
+    center:overview?{x:0,z:0}:player,scale:overview?(canvas.width-16)/240:canvas.width/76,
+    shapes:[...(houses?.mapShapes||[]),...(storeBuilding?.mapShapes||[]),...(townProps?.mapShapes||[]),...(banditBases?.mapShapes||[])],
+    roads:TOWN_ROADS,cars:game.cars,enemies:game.enemies,
+    player:{x:player.x,z:player.z,aimYaw:game.driving?game.car.yaw:Math.atan2(player.aimX,player.aimZ)},
+    delta:OutpostGame.delta,overview
+  });
+}
+function updateHud() {
+  const owned={axe:game.hasAxe,shovel:game.hasShovel};
+  document.querySelectorAll('[data-slot]').forEach((button,i)=>{
+    const tool=ITEMS[i],max=OutpostGame.TOOL_DURABILITY[tool];
+    if(!max) return;
+    const available=owned[tool]??true,percent=Math.round(100*game.toolDurability[tool]/max);
+    button.style.setProperty('--condition',percent+'%');
+    button.classList.toggle('has-condition',available);
+    button.classList.toggle('locked',!available || percent<=0);
+    button.setAttribute('aria-disabled',String(!available || percent<=0));
+    button.title=available?button.querySelector('span').textContent+' · Độ bền '+percent+'%':button.querySelector('span').textContent+' · Chưa có';
+  });
+  $('craft-materials').textContent='Túi vải '+game.clothBags+' / 12 · Cát '+game.sand+' / 12';
+  $('craft-status').hidden=false;
+  const activity=game.digging || game.crafting;
+  $('craft-progress').hidden=!activity;
+  if(activity) {
+    $('craft-action').textContent=game.digging?'Đang đào cát':'Đang làm bao cát';
+    $('craft-bar').style.width=100*activity.elapsed/activity.duration+'%';
+  } else $('craft-action').textContent=game.carriedBag?'Đang vác vật':selected===3?'Chuột phải · Đào / R · Làm bao':game.hasShovel?'Chọn xẻng để đào':'Tìm xẻng trong xác zombie';
+  const bag=game.nearestBag(player);
+  $('bag-status').hidden=!game.carriedBag && !bag;
+  $('bag-status').textContent=game.carriedBag?'Chuột trái · Đặt '+(game.carriedBag.streetProp?'vật':'bao cát'):bag?'Chuột phải · Vác '+(bag.streetProp?'vật ven đường':'bao cát')+' · '+Math.ceil(bag.hp/bag.maxHp*100)+'%':'';
+  const clock=OutpostGame.worldClock(game.elapsed);
+  $('day-status').textContent=(clock.night?'Ban đêm':'Ban ngày')+' · '+
+    (clock.night?'Bình minh sau ':'Trời tối sau ')+Math.ceil(clock.remaining)+'s';
+  $('day-status').classList.toggle('night',clock.night);
+  const door=game.nearestDoor(player,2);
+  $('door-status').hidden=!door || game.driving;
+  if(door) $('door-status').textContent='Chuột phải · '+(door.open?'Đóng cửa':'Mở cửa')+' · '+Math.ceil(door.hp)+'%';
+  $('hotbar').hidden=mode!=='playing'||game.driving;
+  const nearCar=game.nearestCar(player),statusCar=game.driving?game.car:nearCar||game.car;
+  $('vehicle-prompt').hidden=!game.driving&&!nearCar;
+  $('vehicle-prompt').textContent=game.driving
+    ? 'Chuột phải · Xuống xe   |   '+Math.round(Math.abs(carSpeed)*3.6)+' km/h'
+    : 'Chuột phải · Vào xe';
+  $('car-status').hidden=!game.driving&&!nearCar;
+  $('repair-prompt').hidden=!game.repairing;
+  $('repair-bar').style.width=(game.repairing?100*game.repairing.elapsed/game.repairing.duration:0)+'%';
+  const loot=game.looting,lootTarget=game.lootTarget();
+  $('loot-prompt').hidden=!loot&&!game.cooking&&!lootTarget&&selected!==7;
+  $('loot-label').textContent=game.cooking?'Đang nướng · C để hủy':loot?'Đang lục · Q để hủy':lootTarget?.carcass?'Q · Lấy thịt hươu':lootTarget?.container?'Q · Lục tủ hàng':
+    lootTarget?.lootId?'Q · Lục túi cướp':lootTarget?'Q · Lục túi zombie':`Rìu · Gỗ ${game.wood} · Trái chặt / Phải đốt lửa`;
+  const lootActivity=game.cooking||loot;
+  $('loot-progress').hidden=!lootActivity;
+  $('loot-bar').style.width=(lootActivity?100*lootActivity.elapsed/lootActivity.duration:0)+'%';
+  $('car-hp').textContent=Math.ceil(statusCar.hp)+'%';
+  $('car-fuel').textContent=Math.ceil(statusCar.fuel)+'%';
+  $('car-hp-bar').style.width=statusCar.hp+'%';
+  $('car-fuel-bar').style.width=statusCar.fuel+'%';
+  $('car-supplies').textContent='E · Xăng ('+game.car.fuelCans+')  /  F · Sửa ('+game.car.repairKits+')';
+  $('wave').textContent=String(game.wave).padStart(2,'0');
+  $('survived').textContent=Math.floor(game.elapsed/60)+':'+String(Math.floor(game.elapsed%60)).padStart(2,'0');
+  $('score').textContent=String(game.score).padStart(5,'0');
+  const health=THREE.MathUtils.clamp(player.hp,0,100);
+  $('hp-bar').style.width=health+'%';
+  $('health-meter').setAttribute('aria-valuenow',String(Math.round(health)));
+  for(const [value,bar,meter] of [[player.stamina,'stamina-bar','stamina-meter'],[player.hunger,'hunger-bar','hunger-meter'],[player.hydration,'water-bar','water-meter']]) {
+    $(bar).style.width=value+'%';$(meter).setAttribute('aria-valuenow',String(Math.round(value)));
+  }
+  $('food-count').textContent=player.rations;$('water-count').textContent=player.waterBottles;
+  $('eat-food').disabled=player.rations<=0 || player.hunger>=100;
+  $('drink-water').disabled=player.waterBottles<=0 || player.hydration>=100;
+  $('meat-status').hidden=!player.rawMeat && !player.cookedMeat && !game.nearCampfire();
+  $('meat-count').textContent='THỊT SỐNG '+player.rawMeat+' · CHÍN '+player.cookedMeat;
+  $('cook-meat').disabled=!game.cooking && (!player.rawMeat || !game.nearCampfire() || player.cookedMeat>=8);
+  $('eat-meat').disabled=!player.cookedMeat || player.hunger>=100;
+  $('ammo').textContent=game.reload>0?'Đang nạp':player.ammo+' / '+player.reserveAmmo;
+  $('saw-status').hidden=selected!==5;
+  $('saw-fuel').textContent=game.sawReload>0?'Đang châm':game.sawFuel.toFixed(1)+' / '+OutpostGame.SAW_TANK+' s';
+  $('saw-fuel-bar').style.width=100*game.sawFuel/OutpostGame.SAW_TANK+'%';
+  $('saw-cans').textContent='Can dự trữ '+game.sawCans+' / '+OutpostGame.SAW_CAN_LIMIT;
+  $('shotgun-status').hidden=selected!==6;
+  $('shotgun-ammo').textContent=game.shotgunReload>0?'Đang nạp':game.shotgunAmmo+' / '+game.shotgunReserve;
+  $('medkits').textContent=player.medkits;
+  $('countdown').textContent=!clock.night && !game.enemies.length ? 'Chờ trời tối' : game.phase==='waiting'
+    ? 'Đợt '+(game.wave+1)+' sau '+Math.ceil(game.timer)+'s'
+    : 'Đợt '+game.wave+' · '+(game.enemies.length+game.remaining)+' zombie';
+  renderTownMap($('radar'),false);
+}
+function step(dt) {
+  input();
+  drive(dt);
+  const previousHp=player.hp;
+  game.tick(dt);
+  updateAudio(dt);
+  if(game.repairComplete!==lastRepair) {lastRepair=game.repairComplete;notice('Đã sửa xe · +35 độ bền');}
+  if(game.lootResult && game.lootResult.id!==lastLoot) {
+    lastLoot=game.lootResult.id;
+    const labels={ammo:'Đạn dự trữ',shotgunAmmo:'Đạn shotgun',medkit:'Túi cứu thương',fuel:'Can xăng xe',repair:'Bộ sửa xe',sawFuel:'Can nhiên liệu cưa',shovel:'Xẻng',clothBag:'Túi vải',axe:'Rìu',food:'Lương thực',water:'Nước uống',rawMeat:'Thịt hươu sống',weapon:'Sửa lại '+({gun:'súng',pickaxe:'cuốc chim',light:'đuốc',chainsaw:'cưa máy',shotgun:'shotgun'}[game.lootResult.tool]||'vũ khí')};
+    const result=game.lootResult;
+    notice(result.kind==='empty'?'Không tìm thấy đồ dùng được':'Nhặt được · '+labels[result.kind]+' ×'+result.amount);
+  }
+  if(game.driving && game.car.hp<=0) {exitVehicle();notice('Xe đã hỏng · Nhấn F để sửa');}
+  if(player.hp<previousHp) damageFlash=1;
+  if(game.phase==='ended') beginPlayerDeath();
+}
+let audioGame=null,audioState=null,zombieSoundWait=0;
+function updateAudio(dt) {
+  const state={shot:game.lastShot,melee:game.melee,reload:game.reload,shotgunReload:game.shotgunReload,
+    sawReload:game.sawReload,loot:game.looting,lootResult:game.lootResult,repair:game.repairing,
+    explosion:game.carExplosion,driving:game.driving,hp:player.hp,
+    carCollision:game.carCollision?.id||0,
+    raiderHealth:game.raiders.reduce((total,raider)=>total+(raider.hp||0),0),
+    raiderSpeech:game.raiderSpeech.at(-1)?.until||0,deerHealth:game.deer.map(deer=>deer.hp).join(',')};
+  if(audioGame!==game) {audioGame=game;audioState=null;zombieSoundWait=2;}
+  const prev=audioState;
+  if(prev) {
+    if(state.shot!==prev.shot) audio.play(game.lastShot===game.lastShotgun?'shotgun':'gun');
+    if(state.melee && state.melee!==prev.melee) audio.play('melee');
+    if((state.reload>0 && !prev.reload)||(state.sawReload>0 && !prev.sawReload)) audio.play('reload');
+    if(state.shotgunReload>0 && !prev.shotgunReload) audio.play('shotgunReload');
+    if(state.lootResult && state.lootResult!==prev.lootResult) audio.play('loot');
+    if(state.repair && !prev.repair) audio.play('repair');
+    if(state.explosion && state.explosion!==prev.explosion) audio.play('explosion');
+    if(state.carCollision!==prev.carCollision) audio.play('carCollision',.85,.38);
+    if(state.driving!==prev.driving) {
+      if(state.driving) audio.play('vehicleStart',.8,.15,0,2.8);
+      else audio.play('vehicleStop',.85,.15,2.2,3.0);
+    }
+    if(state.hp<prev.hp) audio.play('hurt',.8,.3);
+    if(state.raiderHealth<prev.raiderHealth) audio.play('hurt',.65,.18);
+    if(state.raiderSpeech!==prev.raiderSpeech) audio.play('raiderShout',.85,.7);
+    if(state.deerHealth!==prev.deerHealth) audio.play('animalHurt',.75,.5);
+  }
+  audioState=state;
+  audio.loop('chainsaw',game.sawRunning,.65);
+  audio.loop('steps',!game.driving && !game.looting && !game.repairing && Math.hypot(game.input.x,game.input.z)>.1,.4);
+  audio.loop('vehicle',game.driving,.35+Math.min(1,Math.abs(carSpeed)/14)*.4);
+  audio.loop('ambience',true,.22);
+  zombieSoundWait-=dt;
+  if(zombieSoundWait<=0) {
+    const nearest=game.enemies.reduce((d,e)=>Math.min(d,Math.hypot(OutpostGame.delta(e.x,player.x),OutpostGame.delta(e.z,player.z))),Infinity);
+    if(nearest<16) audio.play('zombie',Math.max(.12,1-nearest/18)*.7,2);
+    zombieSoundWait=3+Math.random()*4;
+  }
+}
+function frame(time) {
+  const dt = Math.min(.05, (time-last)/1000 || 0); last = time;
+  updateDaylight(game?.elapsed||0);
+  damageFlash=Math.max(0,damageFlash-dt*2.2);
+  $('damage-overlay').style.opacity=String(damageFlash);
+  if(playerDeath && (mode==='dying' || mode==='ended')) {
+    playerDeath.age+=dt;
+    if(mode==='dying' && playerDeath.age>=.9) setMode('ended');
+  }
+  if (loaded && game) {
+    if (mode === 'playing' && !$('town-map').open) {
+      const steps = Math.max(1, Math.ceil(dt / (1/60)));
+      for (let i=0;i<steps && mode==='playing';i++) step(dt/steps);
+      updateHud();
+    }
+    syncModels(mode === 'paused' || playerDeath || $('town-map').open ? 0 : dt);
+    for(const car of game.cars) {
+      const visual=vehicleVisuals[car.id],shade=THREE.MathUtils.clamp((55-car.hp)/55,0,1);
+      if(shade!==visual.shade) {
+        for(const paint of visual.paint) paint.material.color.copy(paint.base).lerp(charColor,shade*.8);
+        visual.shade=shade;
+      }
+      vehicleEffects[car.id].update(['playing','dying','ended'].includes(mode)?dt:0,car,visual.object.position,car.explosion);
+    }
+  }
+  const target = player
+    ? new THREE.Vector3(player.x, player.y+1, player.z)
+    : new THREE.Vector3(0,1,0);
+  if(player) {
+    cameraFocus.x+=(target.x-cameraFocus.x)-OutpostGame.delta(target.x,cameraFocus.x);
+    cameraFocus.z+=(target.z-cameraFocus.z)-OutpostGame.delta(target.z,cameraFocus.z);
+  }
+  cameraFocus.lerp(target, Math.min(1, dt*6));
+  const offset=game?.driving ? new THREE.Vector3(11,16,11) : cameraOffset;
+  camera.position.copy(cameraFocus).add(offset);
+  camera.lookAt(cameraFocus);
+  if(player) houses?.update(player,OutpostGame.delta,dt,camera.position);
+  if(player) storeBuilding?.update(player,OutpostGame.delta,dt,camera.position);
+  if(player) townProps?.update(player,OutpostGame.delta,game);
+  if(game) resources?.update(game,OutpostGame.delta);
+  if(game) banditBases?.update(game.elapsed);
+  sun.position.set(cameraFocus.x-18,34,cameraFocus.z+12);
+  sun.target.position.set(cameraFocus.x,0,cameraFocus.z);
+  updateCarSparks();
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+function selectItem(index,skip=0) {
+  let slot=((index%ITEMS.length)+ITEMS.length)%ITEMS.length;
+  const locked=i=>game && ((i===3 && !game.hasShovel) || (i===7 && !game.hasAxe) ||
+    (game.toolDurability[ITEMS[i]]!==undefined && game.toolDurability[ITEMS[i]]<=0));
+  if(locked(slot)) {
+    if(skip) {do {slot=(slot+skip+ITEMS.length)%ITEMS.length;} while(locked(slot));}
+    else {notice(slot===3&&!game.hasShovel?'Hãy tìm xẻng khi lục xác zombie':slot===7&&!game.hasAxe?'Hãy tìm rìu trong tủ cửa hàng':'Vật phẩm đã hỏng');return;}
+  }
+  selected=slot;
+  if(mode==='playing') audio.play('select',.5);
+  if(equipment) equipment.select(ITEMS[selected]);
+  for(const button of document.querySelectorAll('[data-slot]')) {
+    const active=Number(button.dataset.slot)===selected;
+    button.classList.toggle('selected',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
+}
+document.querySelectorAll('[data-slot]').forEach(button=>
+  button.addEventListener('click',()=>selectItem(Number(button.dataset.slot))));
+window.addEventListener('wheel',e=>{
+  if(mode!=='playing'||game.driving||!e.deltaY) return;
+  e.preventDefault();selectItem(selected+Math.sign(e.deltaY),Math.sign(e.deltaY));
+},{passive:false});
+requestAnimationFrame(frame);
+load();

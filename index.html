@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10191b">
+  <title>Outpost 09 · Sinh tồn 3D</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+  </script>
+</head>
+<body>
+  <div class="shell">
+    <div id="damage-overlay" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 40 40"><path d="M20 3 35 11.5v17L20 37 5 28.5v-17z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m11 24 9-14 9 14-9-4z" fill="currentColor"/></svg></span><div><strong>OUTPOST <em>09</em></strong><small>FIELD COMMAND</small></div></div>
+      <div class="header-stats">
+        <div class="stat"><small>ĐỢT ZOMBIE</small><strong id="wave">01</strong></div>
+        <div class="stat"><small>THỜI GIAN SỐNG</small><strong id="survived">0:00</strong></div>
+        <div class="stat score-stat"><small>ĐIỂM</small><strong id="score">00000</strong></div>
+      </div>
+      <button id="help" class="icon-btn" title="Hướng dẫn" aria-label="Hướng dẫn">?</button>
+      <button id="pause" class="icon-btn" title="Tạm dừng (Esc)" aria-label="Tạm dừng" disabled>Ⅱ</button>
+      <button id="audio-toggle" class="icon-btn" title="Bật hoặc tắt âm thanh" aria-label="Tắt âm thanh" aria-pressed="false">🔊</button>
+    </header>
+    <main id="stage">
+      <div id="viewport"></div>
+      <div class="stage-shade"></div>
+      <div class="location"><span class="live-dot"></span> KHU VỰC 09 / SINH TỒN</div>
+      <div id="day-status">Ban ngày · Trời tối sau 60s</div>
+      <aside id="survival-status" aria-label="Lương thực và nước" hidden>
+        <div class="survival-row stamina-row">
+          <div><small>SỨC BỀN</small><span class="meter" id="stamina-meter" role="progressbar" aria-label="Sức bền" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="stamina-bar"></b></span></div>
+        </div>
+        <div class="survival-row">
+          <div><small>NO BỤNG</small><span class="meter" id="hunger-meter" role="progressbar" aria-label="No bụng" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="hunger-bar"></b></span></div>
+          <button id="eat-food" type="button" title="Ăn · Z">Z · <span id="food-count">2</span></button>
+        </div>
+        <div class="survival-row water-row">
+          <div><small>NƯỚC</small><span class="meter" id="water-meter" role="progressbar" aria-label="Nước" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="water-bar"></b></span></div>
+          <button id="drink-water" type="button" title="Uống · X">X · <span id="water-count">2</span></button>
+        </div>
+        <div id="meat-status" hidden>
+          <small id="meat-count"></small>
+          <div class="survival-row">
+            <button id="cook-meat" type="button" title="Nướng tại lửa trại · C">C · Nướng</button>
+            <button id="eat-meat" type="button" title="Ăn thịt chín · V">V · Ăn</button>
+          </div>
+        </div>
+      </aside>
+      <div id="countdown" class="countdown" hidden></div>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <div id="vehicle-prompt" hidden></div>
+      <div id="door-status" hidden></div>
+      <div id="bag-status" hidden></div>
+      <div id="repair-prompt" hidden><strong>Đang sửa xe · F để hủy</strong><span class="meter"><b id="repair-bar"></b></span></div>
+      <div id="loot-prompt" hidden>
+        <strong id="loot-label">Q · Lục túi zombie</strong>
+        <span id="loot-progress" class="meter" hidden><b id="loot-bar"></b></span>
+      </div>
+      <aside id="car-status" aria-label="Trạng thái ô tô" hidden>
+        <strong>Ô TÔ</strong>
+        <div><span>Độ bền</span><b id="car-hp">100%</b></div>
+        <span class="meter"><b id="car-hp-bar"></b></span>
+        <div><span>Nhiên liệu</span><b id="car-fuel">100%</b></div>
+        <span class="meter fuel-meter"><b id="car-fuel-bar"></b></span>
+        <small id="car-supplies"></small>
+      </aside>
+      <nav id="hotbar" aria-label="Vật phẩm" hidden>
+        <button data-slot="0" class="selected" aria-pressed="true" title="Tay không"><kbd>1</kbd><span>Tay không</span></button>
+        <button data-slot="1" aria-pressed="false" title="Súng"><kbd>2</kbd><span>Súng</span></button>
+        <button data-slot="2" aria-pressed="false" title="Cuốc chim"><kbd>3</kbd><span>Cuốc chim</span></button>
+        <button data-slot="3" aria-pressed="false" title="Xẻng"><kbd>4</kbd><span>Xẻng</span></button>
+        <button data-slot="4" aria-pressed="false" title="Đuốc"><kbd>5</kbd><span>Đuốc</span></button>
+        <button data-slot="5" aria-pressed="false" title="Cưa máy"><kbd>6</kbd><span>Cưa máy</span></button>
+        <button data-slot="6" aria-pressed="false" title="Shotgun"><kbd>7</kbd><span>Shotgun</span></button>
+        <button data-slot="7" aria-pressed="false" title="Rìu"><kbd>8</kbd><span>Rìu</span></button>
+      </nav>
+      <section id="intro" class="intro">
+        <div class="eyebrow"><span></span> NHIỆM VỤ ĐƠN ĐỘC</div>
+        <h1 id="intro-title">Sống sót<br><em>đơn độc.</em></h1>
+        <p id="intro-text" hidden>Di chuyển trên mặt phẳng và sống sót lâu nhất có thể trước các đợt zombie.</p>
+        <div class="mission-meta"><span>◈ &nbsp; VÔ TẬN</span><span>◷ &nbsp; 1 NGƯỜI</span></div>
+        <button id="start" class="primary" disabled>Đang tải mô hình…</button>
+        <div class="intro-hint" id="connection">Đang chuẩn bị thành phố 3D</div>
+      </section>
+      <div id="game-hud" class="game-hud" hidden>
+        <div class="hud-box" id="health-status"><small>SỨC KHỎE</small><span class="meter" id="health-meter" role="progressbar" aria-label="Sức khỏe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="hp-bar"></b></span></div>
+        <div class="hud-box"><small>ĐẠN</small><strong id="ammo">24 / 72</strong></div>
+        <div class="hud-box"><small>TÚI CỨU THƯƠNG</small><strong id="medkits">3</strong></div>
+        <div class="hud-box" id="saw-status" hidden><small>NHIÊN LIỆU CƯA</small><strong id="saw-fuel"></strong><span class="meter"><b id="saw-fuel-bar"></b></span><small id="saw-cans"></small></div>
+        <div class="hud-box" id="shotgun-status" hidden><small>ĐẠN SHOTGUN</small><strong id="shotgun-ammo">6 / 18</strong></div>
+        <div class="hud-box" id="craft-status" hidden><small id="craft-materials"></small><strong id="craft-action"></strong><span id="craft-progress" class="meter" hidden><b id="craft-bar"></b></span></div>
+      </div>
+      <canvas id="radar" width="200" height="200" aria-label="Bản đồ nhỏ" hidden></canvas>
+      <button id="map-toggle" type="button" hidden>Bản đồ · M</button>
+    </main>
+  </div>
+  <dialog id="town-map">
+    <header><h2>Bản đồ khu vực</h2><button id="close-map" type="button">Đóng · M</button></header>
+    <canvas id="overview-map" width="640" height="640" aria-label="Bản đồ toàn khu"></canvas>
+    <div class="map-legend">
+      <span><i style="--map-color:#d4af73"></i>Nhà dân</span>
+      <span><i style="--map-color:#65a9d2"></i>Trường học</span>
+      <span><i style="--map-color:#e3a561"></i>Cửa hàng</span>
+      <span><i style="--map-color:#c8b64e"></i>Trạm điện</span>
+      <span><i style="--map-color:#d46a58"></i>Căn cứ cướp</span>
+      <span><i style="--map-color:#f3ffdb"></i>Bạn</span>
+      <span><i style="--map-color:#65e5ef"></i>Ô tô</span>
+      <span><i style="--map-color:#ff775c"></i>Zombie</span>
+    </div>
+  </dialog>
+  <dialog id="guide">
+    <h2>Hướng dẫn sinh tồn</h2><p>Đến gần hươu đã chết và nhấn Q để lấy thịt. Đứng gần lửa trại, nhấn C để nướng trong 4 giây. Nhấn V để ăn thịt chín. Di chuyển sẽ hủy nướng.</p><p>Nhấn Z để ăn và X để uống. Lục tủ hàng để tìm lương thực và nước. Mỗi 5 zombie bị hạ cũng cho thêm một phần ăn và một chai nước. Khi hết no bụng hoặc nước, sức khỏe giảm dần.</p>
+    <p>Ban ngày kéo dài 60 giây, ban đêm 90 giây. Zombie chỉ xuất hiện vào ban đêm. Zombie còn sống sẽ tiếp tục đuổi bạn khi trời sáng.</p>
+    <p>Các toán cướp có 4–8 người, mang súng ngắn, súng trường, shotgun, rìu, gậy hoặc dao. Mỗi toán luôn có ít nhất một tên cầm súng trường, một tên cầm rìu và một tên cầm shotgun. Chúng đóng trại quanh bản đồ, có hàng rào, lều và tháp canh. Chúng nhìn thấy bạn ở phía trước trong 10 m, phía sau trong 2 m. Người phát hiện sẽ hô “Có người!” và đồng bọn trong phạm vi 5 m truyền tiếp cảnh báo. Chúng đuổi và tấn công, rồi bỏ cuộc khi bạn cách xa hơn 50 m. Một số tên có thể cướp xe và lái đuổi theo.</p>
+    <p>Độ bền vật phẩm hiển thị bằng vạch nhỏ dưới ô trên thanh đồ. Súng giảm độ bền mỗi phát, đồ cận chiến theo lần đánh, cưa máy theo thời gian sử dụng. Khi hết độ bền, lục xác để tìm đồ sửa hoặc thay thế.</p>
+    <p>WASD hoặc phím mũi tên để di chuyển. Di chuột để ngắm và giữ chuột trái để bắn.</p>
+    <p>R để nạp năng lượng, Space để lướt, H để dùng túi cứu thương. Mỗi 5 zombie bị hạ sẽ thưởng một túi.</p>
+    <p>Cuộn chuột hoặc nhấn 1–7 để đổi vật phẩm. Giữ chuột trái để sử dụng món đang chọn.</p>
+    <p>Chọn shotgun bằng phím 7. Giữ chuột trái để bắn, nhấn R để nạp. Có thể tìm đạn shotgun khi lục xác.</p>
+    <p>Chọn cưa máy bằng phím 6. Giữ chuột trái để chạy cưa, nhấn R để châm từ can dự trữ. Bình chạy được 18 giây và chỉ mang tối đa 2 can. Có thể tìm thêm can khi lục xác.</p>
+    <p>Chọn tay không để đấm luân phiên, cuốc chim để vụt, xẻng để quét hoặc đuốc để đánh. Giữ chuột trái để đánh liên tiếp. Khi chọn súng, nhấn R để nạp đạn.</p>
+    <p>Đến gần xác zombie và nhấn Q để quỳ lục túi. Di chuyển hoặc nhấn Q lần nữa để hủy. Mỗi xác chỉ lục được một lần và có thể chứa đạn dự trữ, túi cứu thương, can xăng hoặc bộ sửa xe.</p>
+    <p>Đến gần xe và nhấn chuột phải để vào hoặc xuống xe. W/S để tiến và lùi, A/D để đánh lái.</p>
+    <p>Đến gần cửa nhà và nhấn chuột phải để đóng hoặc mở. Cửa có độ bền riêng, có thể bị phá hủy bởi zombie hoặc đòn đánh.</p>
+    <p>Đứng gần bao cát hoặc đồ ven đường và nhấn chuột phải để vác. Hướng chuột rồi nhấn chuột trái để đặt. Khi vác bạn di chuyển chậm hơn và không thể tấn công. Zombie có thể phá bao cát.</p>
+    <p>Lục xác zombie để tìm xẻng và túi vải. Chọn xẻng bằng phím 4, nhấn chuột phải xuống đất gần bạn để đào cát. Nhấn R khi có một túi vải và một phần cát để làm bao cát. Làm xong sẽ tự vác bao. Di chuyển sẽ hủy đào hoặc làm bao.</p>
+    <p>Đến gần tủ trong cửa hàng và nhấn Q để lục. Rìu có sẵn từ đầu. Chọn rìu bằng phím 8, dùng chuột trái chặt cây. Khi có ít nhất 2 gỗ, nhấn chuột phải vào đất trống gần bạn để tạo lửa trại.</p>
+    <p>Lái đủ nhanh để tông zombie. Xe mất độ bền khi va chạm hoặc bị tấn công và tiêu hao xăng khi chạy. Nhấn E để tiếp xăng. Xuống xe, đứng gần và nhấn F để sửa trong 3,5 giây. Di chuyển hoặc nhấn F lần nữa để hủy. Mỗi 5 zombie bị hạ sẽ nhận thêm một bộ sửa và một can xăng nếu còn chỗ.</p>
+    <p>Nhấn M để xem bản đồ toàn khu. Mũi tên trắng chỉ hướng nhân vật, màu công trình được giải thích trong chú giải.</p>
+    <p>Esc để tạm dừng. Sống sót qua càng nhiều đợt càng tốt.</p>
+    <button id="close-guide" class="primary">Đã hiểu</button>
+  </dialog>
+  <script src="./navigation.js"></script>
+  <script src="./wildlife.js"></script>
+  <script src="./simulation.js"></script>
+  <script>
+    function showGameStartupError() {
+      const start = document.getElementById('start');
+      if (!start.disabled) return;
+      document.getElementById('connection').textContent = 'Không khởi động được game. Hãy tải lại trang.';
+      start.textContent = 'Tải lại trang';
+      start.disabled = false;
+      start.addEventListener('click', () => location.reload(), { once: true });
+    }
+    window.addEventListener('error', event => {
+      if (event.target?.id === 'game-module' || event.filename?.includes('/game3d.js')) showGameStartupError();
+    }, true);
+  </script>
+  <script id="game-module" type="module" src="./game3d.js" onerror="showGameStartupError()"></script>
+</body>
+</html>
