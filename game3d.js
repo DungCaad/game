@@ -369,6 +369,10 @@ function removeRemotePlayer(id) {
   const remote=remotePlayers.get(id);if(!remote)return;
   scene.remove(remote.model);remote.mixer.stopAllAction();remotePlayers.delete(id);
 }
+function updateMobilePlayerCount(count) {
+  $('mobile-players').textContent=String(count);
+  $('room-count').textContent=count+'/8 người';
+}
 function connectRoom(code) {
   if(multiplayerSocket && multiplayerSocket.readyState<2) multiplayerSocket.close();
   for(const id of remotePlayers.keys())removeRemotePlayer(id);
@@ -390,13 +394,13 @@ function connectRoom(code) {
     if(packet.type==='welcome') {
       multiplayerId=packet.id;updateRoomSettings(packet.hostId,packet.pvp);
       for(const remote of packet.players||[])applyRemoteState(remote);
-      $('room-count').textContent=(1+(packet.players||[]).length)+'/8 người';
+      updateMobilePlayerCount(1+(packet.players||[]).length);
     }
     else if(packet.type==='joined'||packet.type==='state') {
       applyRemoteState(packet.player);
-      if(packet.type==='joined') $('room-count').textContent=(1+remotePlayers.size)+'/8 người';
+      if(packet.type==='joined') updateMobilePlayerCount(1+remotePlayers.size);
     }
-    else if(packet.type==='left') {removeRemotePlayer(packet.id);$('room-count').textContent=(1+remotePlayers.size)+'/8 người';}
+    else if(packet.type==='left') {removeRemotePlayer(packet.id);updateMobilePlayerCount(1+remotePlayers.size);}
     else if(packet.type==='room-settings') updateRoomSettings(packet.hostId,packet.pvp);
     else if(packet.type==='world') applyRoomWorld(packet.world);
     else if(packet.type==='projectile' && packet.ownerId!==multiplayerId) {
@@ -973,7 +977,7 @@ function setMode(next) {
   const active = mode === 'playing';
   $('intro').hidden = active || mode==='dying';
   $('intro-text').hidden = mode==='intro';
-  $('game-hud').hidden = !active; $('radar').hidden = !active; $('countdown').hidden = !active;
+  $('game-hud').hidden = !active; $('radar').hidden = !active; $('mobile-game-stats').hidden=!active; $('countdown').hidden = !active;
   $('survival-status').hidden=!active;
   $('map-toggle').hidden=!active;
   if(!active) $('vehicle-prompt').hidden=true;
@@ -1164,6 +1168,7 @@ function updateHud() {
   $('car-supplies').textContent='E · Xăng ('+game.car.fuelCans+')  /  F · Sửa ('+game.car.repairKits+')';
   $('wave').textContent=String(game.wave).padStart(2,'0');
   $('survived').textContent=Math.floor(game.elapsed/60)+':'+String(Math.floor(game.elapsed%60)).padStart(2,'0');
+  $('mobile-survived').textContent=$('survived').textContent;
   $('score').textContent=String(game.score).padStart(5,'0');
   const health=THREE.MathUtils.clamp(player.hp,0,100);
   $('hp-bar').style.width=health+'%';

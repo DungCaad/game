@@ -150,6 +150,10 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 #hotbar button.has-condition::after{content:"";position:absolute;bottom:1px;left:8%;width:84%;height:3px;border-radius:3px;background:linear-gradient(to right,#e33b35 var(--condition),#4a3839 var(--condition))}
 #radar{width:190px;height:190px}
 #map-toggle{position:absolute;right:20px;bottom:216px;z-index:3;padding:4px 8px;border:1px solid #4a6055;border-radius:5px;background:#172724;color:#dce9df;font-size:11px}
+#mobile-game-stats{display:none;position:absolute;z-index:4;align-items:center;gap:4px;color:#fff4d2;font-variant-numeric:tabular-nums}
+#mobile-game-stats span{display:flex;align-items:center;gap:5px;min-width:66px;padding:5px 7px;border:1px solid #8a754c;border-radius:4px;background:#55492fcc;box-shadow:0 1px 4px #0c1511a8}
+#mobile-game-stats i{font-style:normal;font-size:16px;line-height:1;color:#fff1ca}
+#mobile-game-stats strong{font-size:14px;letter-spacing:.2px}
 #town-map{border:1px solid #486053;border-radius:12px;background:#182625;color:#e1ebdf;padding:16px;max-width:94vw;max-height:94vh;overflow:auto}
 #town-map::backdrop{background:#081111c9}
 #town-map header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:10px}
@@ -173,5 +177,6 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #survival-status .meter{height:7px;background:#34454480}
   #survival-status button{padding:3px 5px;font-size:9px}
   #radar{top:62px;right:10px;left:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
-  #map-toggle{top:calc(62px + min(33vh,72vw) + 7px);right:10px;left:auto;bottom:auto;font-size:10px;opacity:.72}
+  #mobile-game-stats{display:flex;top:calc(62px + min(33vh,72vw) + 6px);right:10px}
+  #map-toggle{top:calc(62px + min(33vh,72vw) + 39px);right:10px;left:auto;bottom:auto;font-size:10px;opacity:.72}
 }
