@@ -14,6 +14,7 @@ MAX_TEXTURE_EDGE = 1536
 WEAPON_TEXTURE_EDGE = 512
 WEAPON_MODELS = {"weapons.glb", "simple_old_shotgun.glb", "ak-47.glb", "sniper.glb"}
 SMALL_PROP_MODELS = {"source_engine_street_objects.glb"}
+BUILDING_MODELS = {"home_1.glb", "store_shop.glb", "security_room__parking.glb"}
 
 
 def align4(data):
@@ -69,8 +70,9 @@ def pack_glb(path):
 
     is_weapon = path.parent.name == "weapons" and path.name in WEAPON_MODELS
     is_small_prop = path.parent.name == "map" and path.name in SMALL_PROP_MODELS
-    texture_edge = WEAPON_TEXTURE_EDGE if is_weapon or is_small_prop else MAX_TEXTURE_EDGE
-    jpeg_quality = 68 if is_weapon or is_small_prop else 87
+    is_building = path.parent.name == "map" and path.name in BUILDING_MODELS
+    texture_edge = WEAPON_TEXTURE_EDGE if is_weapon or is_small_prop else 1024 if is_building else MAX_TEXTURE_EDGE
+    jpeg_quality = 68 if is_weapon or is_small_prop else 78 if is_building else 87
     replacements = {}
     optimized_bytes = 0
     for image_index, image in enumerate(images):
