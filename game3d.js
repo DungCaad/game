@@ -495,6 +495,8 @@ function removeRemotePlayer(id) {
   const remote=remotePlayers.get(id);if(!remote)return;
   scene.remove(remote.model);remote.mixer.stopAllAction();remotePlayers.delete(id);
   if(remote.deathBlood)scene.remove(remote.deathBlood);
+  if(game&&multiplayerId===roomHostId)game.remoteTargets=[...remotePlayers.values()].map(other=>({id:other.id,
+    x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving}));
 }
 function updateMobilePlayerCount(count) {
   $('mobile-players').textContent=String(count);

@@ -268,18 +268,18 @@ class Game {
       this.raiderGroups.push(members);
     }
   }
-  soundRaiderAlarm(source) {
+  soundRaiderAlarm(source,target=this.player) {
     const group=this.raiderGroups[source.groupId];
     if(!group) return;
     const queue=[source],spoken=new Set([source.id]);
-    source.speechUntil=this.elapsed+1.5;source.alertedUntil=Infinity;
+    source.speechUntil=this.elapsed+1.5;source.alertedUntil=Infinity;source.lastKnown={x:target.x,z:target.z};source.targetId=target.id;
     this.raiderSpeech.push({id:source.id,until:this.elapsed+1.5});
     while(queue.length) {
       const speaker=queue.shift();
       for(const listener of group) {
         if(spoken.has(listener.id) || distance(speaker,listener)>5 || !listener.alive) continue;
         spoken.add(listener.id);listener.speechUntil=this.elapsed+1.5;
-        listener.alertedUntil=Infinity;listener.lastKnown={x:this.player.x,z:this.player.z};
+        listener.alertedUntil=Infinity;listener.lastKnown={x:target.x,z:target.z};listener.targetId=target.id;
         this.raiderSpeech.push({id:listener.id,until:this.elapsed+1.5});queue.push(listener);
       }
     }
@@ -375,8 +375,7 @@ class Game {
     const step=Math.min(actor.speed*dt,d);this.move(actor,dx/d*step,dz/d*step);
     return d;
   }
-  fireRaiderShot(actor,weapon) {
-    const target=this.driving?this.car:this.player;
+  fireRaiderShot(actor,weapon,target=this.driving?this.car:this.player) {
     const muzzleX=wrap(actor.x+Math.sin(actor.yaw)*.62),muzzleZ=wrap(actor.z+Math.cos(actor.yaw)*.62);
     const tx=delta(target.x,muzzleX),tz=delta(target.z,muzzleZ),length=Math.hypot(tx,tz)||1;
     const base=Math.atan2(tx,tz),pellets=weapon.name==='shotgun'?5:1,speed=38;
@@ -397,7 +396,12 @@ class Game {
       actor.cooldown=Math.max(0,actor.cooldown-dt);
       actor.dodgeCooldown=Math.max(0,(actor.dodgeCooldown||0)-dt);
       if(!actor.alive) continue;
-      const dx=delta(p.x,actor.x),dz=delta(p.z,actor.z),d=Math.hypot(dx,dz);
+      const candidates=[{... (this.driving?this.car:p),id:'local-player',local:true,vehicle:this.driving},
+        ...(this.remoteTargets||[]).filter(target=>target&&target.hp>0&&!target.driving)];
+      const target=candidates.reduce((best,candidate)=>
+        Math.hypot(delta(candidate.x,actor.x),delta(candidate.z,actor.z))<Math.hypot(delta(best.x,actor.x),delta(best.z,actor.z))?candidate:best,
+        candidates[0]);
+      const dx=delta(target.x,actor.x),dz=delta(target.z,actor.z),d=Math.hypot(dx,dz);
       const underFire=actor.retaliateUntil>this.elapsed;
       if(d>50 && !underFire) {
         const leavingCombat=actor.alertedUntil>this.elapsed || !!actor.lastKnown ||
@@ -451,7 +455,7 @@ class Game {
       // gates their shots below, while navigation guides them around the wall.
       const canSee=d<=(front?10:2);
       if(canSee && actor.alertedUntil<=this.elapsed && !spoken.has(actor.id)) {
-        this.soundRaiderAlarm(actor);
+        this.soundRaiderAlarm(actor,target);
         for(const member of this.raiderGroups[actor.groupId]||[]) if(member.speechUntil>this.elapsed) spoken.add(member.id);
       }
       if(actor.alertedUntil<=this.elapsed) {
@@ -472,13 +476,13 @@ class Game {
         }
         continue;
       }
-      actor.lastKnown={x:p.x,z:p.z};
+      actor.lastKnown={x:target.x,z:target.z};actor.targetId=target.id;
       if(actor.drivingCarId!=null) {
         const car=this.cars.find(c=>c.id===actor.drivingCarId);
         if(!car || car.hp<=0 || car.fuel<=0) {
           if(car) delete car.raiderDriver;actor.drivingCarId=null;
         } else if(d>2.2) {
-          const desiredYaw=Math.atan2(delta(p.x,car.x),delta(p.z,car.z));
+          const desiredYaw=Math.atan2(delta(target.x,car.x),delta(target.z,car.z));
           const turn=Math.atan2(Math.sin(desiredYaw-car.yaw),Math.cos(desiredYaw-car.yaw));
           const priorCar=this.car,priorDriving=this.driving;this.car=car;this.driving=true;
           this.turnCar(car.yaw+clamp(turn,-dt*1.65,dt*1.65));
@@ -508,12 +512,12 @@ class Game {
       }
       const weapon=RAIDER_WEAPONS.find(w=>w.name===actor.weapon)||RAIDER_WEAPONS[3];
       const firingLineClear=!this.raiderShotBlocked(actor.x,actor.z,dx,dz);
-      const waypoint=this.navigation?.waypoint(actor,p)||p;
+      const waypoint=this.navigation?.waypoint(actor,target)||target;
       const wx=delta(waypoint.x,actor.x),wz=delta(waypoint.z,actor.z),wd=Math.hypot(wx,wz);
       // Keep following the navigation waypoint around walls until we are
       // actually at it; switching back to the player within .8 m made raiders
       // turn into the wall on the final step of a route around a fence.
-      const goal=wd>.3?waypoint:p,gx=delta(goal.x,actor.x),gz=delta(goal.z,actor.z),gd=Math.hypot(gx,gz);
+      const goal=wd>.3?waypoint:target,gx=delta(goal.x,actor.x),gz=delta(goal.z,actor.z),gd=Math.hypot(gx,gz);
       const faceX=weapon.ranged&&d<=weapon.range&&firingLineClear?dx:(gd>.3?gx:dx);
       const faceZ=weapon.ranged&&d<=weapon.range&&firingLineClear?dz:(gd>.3?gz:dz);
       const desired=Math.atan2(faceX,faceZ),turn=Math.atan2(Math.sin(desired-actor.yaw),Math.cos(desired-actor.yaw));
@@ -525,7 +529,7 @@ class Game {
           actor.attack.age+=dt;
           if(!actor.attack.hit && actor.attack.age>=.16) {
             actor.attack.hit=true;actor.cooldown=weapon.cooldown;
-            this.fireRaiderShot(actor,weapon);
+            this.fireRaiderShot(actor,weapon,target);
           }
           if(actor.attack.age>=.34) actor.attack=null;
         }
@@ -536,7 +540,10 @@ class Game {
           actor.attack.age+=dt;
           if(!actor.attack.hit && actor.attack.age>=.28) {
             actor.attack.hit=true;actor.cooldown=weapon.cooldown;
-            if(!this.blocked(actor.x,.95,actor.z,dx,dz) && !this.driving) p.hp=Math.max(0,p.hp-weapon.damage);
+            if(!this.blocked(actor.x,.95,actor.z,dx,dz) && !target.vehicle) {
+              if(target.local)p.hp=Math.max(0,p.hp-weapon.damage);
+              else this.playerDamageEvents.push({targetId:target.id,amount:weapon.damage});
+            }
           }
           if(actor.attack.age>=.5) actor.attack=null;
         }
@@ -1403,6 +1410,8 @@ class Game {
       if(s.owner==='raider') {
         if(!this.driving && Math.abs(s.y-(this.player.y+1.1))<1.2)
           consider(circleHitTime(s,dx,dz,this.player,.46),'player',this.player);
+        for(const target of this.remoteTargets||[]) if(target&&target.hp>0&&!target.driving&&Math.abs(s.y-((target.y||0)+1.1))<1.2)
+          consider(circleHitTime(s,dx,dz,target,.46),'player',target);
       } else {
         for(const e of this.enemies) if(e.hp>0 && Math.abs(s.y-(e.y+1.1))<1.2)
           consider(circleHitTime(s,dx,dz,e,e.heavy?.85:.64),'enemy',e);
@@ -1431,7 +1440,11 @@ class Game {
         const point={x:wrap(s.x+dx*tHit),y:s.y,z:wrap(s.z+dz*tHit)};
         if(hit.kind==='car') this.damageCar(s.damage||27,point,hit.object);
         else if(hit.kind==='obstacle') this.damageDoor(hit.object,s.damage||27);
-        else if(hit.kind==='player') p.hp=Math.max(0,p.hp-(s.damage||8));
+        else if(hit.kind==='player') {
+          const amount=s.damage||8;
+          if(hit.object===p)p.hp=Math.max(0,p.hp-amount);
+          else this.playerDamageEvents.push({targetId:hit.object.id,amount});
+        }
         else if(hit.kind==='deer') this.damageDeer(hit.object,s.damage||27);
         else if(hit.kind==='enemy') {
           const amount=s.damage||27;
