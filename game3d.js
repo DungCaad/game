@@ -49,11 +49,13 @@ async function toggleFullscreen() {
     console.warn('Fullscreen request was not accepted',err);
   }
   const installed=!!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
-  notice(installed?'Game đang mở ở chế độ ứng dụng':'Trên iPhone: Chia sẻ · Thêm vào Màn hình chính');
+  if(installed) notice('Game đang mở ở chế độ ứng dụng');
+  else $('fullscreen-help').showModal();
 }
 $('fullscreen-toggle').addEventListener('click',toggleFullscreen);
 document.addEventListener('fullscreenchange',syncFullscreenButton);
 document.addEventListener('webkitfullscreenchange',syncFullscreenButton);
+$('close-fullscreen-help').addEventListener('click',()=>$('fullscreen-help').close());
 const viewport = $('viewport');
 const scene = new THREE.Scene();
 let deerVisuals,groupVisuals,flameFactory;
