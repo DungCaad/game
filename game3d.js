@@ -998,8 +998,8 @@ function drive(dt) {
   const steer=THREE.MathUtils.clamp(Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+Number(touchCarInput.right)-Number(touchCarInput.left),-1,1);
   if(touchCarInput.gas)throttle=1;
   if(touchCarInput.brake) {
-    if(Math.abs(carSpeed)<.45)throttle=-1;
-    else {carSpeed=Math.sign(carSpeed)*Math.max(0,Math.abs(carSpeed)-20*dt);throttle=0;}
+    if(carSpeed>.18) {carSpeed=Math.max(0,carSpeed-20*dt);throttle=0;}
+    else throttle=-1;
   }
   if(throttle && game.car.fuel>0) carSpeed=THREE.MathUtils.clamp(carSpeed+throttle*10*dt,-5,14);
   else carSpeed*=Math.exp(-2*dt);
