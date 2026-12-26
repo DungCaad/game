@@ -67,6 +67,10 @@ export class GameRoom {
       this.broadcast({type:'room-settings',hostId,pvp});
       return;
     }
+    if(packet?.type==='restart' && prev) {
+      this.broadcast({type:'restart',fromId:prev.id});
+      return;
+    }
     if(packet?.type==='world' && prev) {
       const hostId=await this.state.storage.get('hostId');
       if(prev.id!==hostId)return;

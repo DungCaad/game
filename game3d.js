@@ -487,6 +487,7 @@ function connectRoom(code) {
     else if(packet.type==='left') {removeRemotePlayer(packet.id);updateMobilePlayerCount(1+remotePlayers.size);}
     else if(packet.type==='room-settings') updateRoomSettings(packet.hostId,packet.pvp);
     else if(packet.type==='world') applyRoomWorld(packet.world);
+    else if(packet.type==='restart') restartRound();
     else if(packet.type==='projectile' && packet.ownerId!==multiplayerId) {
       if(multiplayerId===roomHostId)applyRoomProjectile(packet);
       else if(game)game.shots.push({id:++game.sequence,x:packet.x,y:packet.y,z:packet.z,dx:packet.dx,dz:packet.dz,
@@ -593,6 +594,7 @@ function createGame() {
     doors:houses?.createDoors()||[],bags:houses?.createBags()||[],streetProps:townProps?.streetProps||[],
     trees:resources?.trees||[],containers:resources?.containers||[],hazards:banditBases?.hazards||[],
     raiderBases:BANDIT_BASES,raiderTentAreas:banditBases?.tentAreas||[]});
+  game.externalEnemyState=!!multiplayerSocket&&multiplayerSocket.readyState===WebSocket.OPEN&&multiplayerId!==roomHostId;
   if(!vehicleVisuals.length) for(const car of game.cars) {
     vehicleVisuals.push(createCarVisual(car.id));
     const effect=createVehicleEffects(THREE,scene,{poolSize:64});
@@ -624,6 +626,16 @@ function createGame() {
   directionalSteps=createDirectionalSteps(hero);
   heroAction = null;
   syncModels(0);
+}
+function restartRound() {
+  const x=player?.x||0,z=player?.z||0;
+  createGame();
+  player.x=x;player.z=z;lastHeroX=x;lastHeroZ=z;
+  if(hero)hero.position.set(x,0,z);
+  game.externalEnemyState=!!multiplayerSocket&&multiplayerSocket.readyState===WebSocket.OPEN&&multiplayerId!==roomHostId;
+  networkTick=0;networkProjectileQueue.length=0;networkEnemyHitQueue.length=0;
+  networkNpcDamageQueue.length=0;networkPlayerHitQueue.length=0;
+  loadDeferredVisuals();setMode('playing');
 }
 function animateClip(mixer, clips, match) {
   const clip = clips.find(c => c.name.toLowerCase().includes(match)) || clips[0];
@@ -1218,7 +1230,10 @@ function beginPlayerDeath() {
 $('start').addEventListener('click', () => {
   if (!loaded) { location.reload(); return; }
   if (mode === 'paused') { setMode('playing'); return; }
-  if (mode === 'ended') createGame();
+  if (mode === 'ended'&&multiplayerSocket?.readyState===WebSocket.OPEN) {
+    multiplayerSocket.send(JSON.stringify({type:'restart'}));return;
+  }
+  if (mode === 'ended') { restartRound();return; }
   loadDeferredVisuals();
   setMode('playing');
 });
