@@ -959,6 +959,23 @@ function consumeSupply(action) {
   notice(ok?(action==='eat'?'Đã ăn · +35 no bụng':action==='eatMeat'?'Đã ăn thịt · +45 no bụng':'Đã uống · +40 nước'):
     action==='drink'?'Không thể uống lúc này':'Không thể ăn lúc này');
 }
+function createCampfireAhead() {
+  if(mode!=='playing'||!game||selected!==7)return false;
+  input();firing=false;
+  const point={x:OutpostGame.wrap(player.x+player.aimX*1.65),z:OutpostGame.wrap(player.z+player.aimZ*1.65)};
+  const ok=game.action('campfire',point);
+  notice(ok?'Đã nhóm đốm lửa · Tốn 2 gỗ':'Cần 2 gỗ và vị trí đất trống phía trước');
+  return ok;
+}
+function activateHotbarAction(slot) {
+  if(mode!=='playing'||!game)return;
+  selectItem(slot);
+  if(selected!==slot)return;
+  input();firing=false;
+  if(slot===1) notice(game.action('reload')?'Đang nạp súng lục':'Không thể nạp · kiểm tra đạn dự trữ');
+  else if(slot===3) notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags||!game.sand?'Cần túi vải và cát':'Không thể làm bao lúc này');
+  else if(slot===7) createCampfireAhead();
+}
 $('eat-food').addEventListener('click',()=>consumeSupply('eat'));
 $('drink-water').addEventListener('click',()=>consumeSupply('drink'));
 function cookMeat() {
@@ -1068,6 +1085,7 @@ window.addEventListener('keydown', e => {
       input();firing=false;
       notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags || !game.sand ? 'Cần túi vải và cát' : 'Không thể làm bao lúc này');
     }
+    if(e.code==='KeyR' && selected===7) createCampfireAhead();
     if (e.code === 'KeyH') {
       const cancelling=!!game.healing,ok=game.action('heal');
       notice(ok?(cancelling?'Đã hủy băng bó':'Đang băng bó · đứng yên 3,2 giây'):
@@ -1327,8 +1345,14 @@ function selectItem(index,skip=0) {
     button.setAttribute('aria-pressed',String(active));
   }
 }
-document.querySelectorAll('[data-slot]').forEach(button=>
-  button.addEventListener('click',()=>selectItem(Number(button.dataset.slot))));
+let lastHotbarTap={slot:-1,time:0};
+document.querySelectorAll('[data-slot]').forEach(button=>button.addEventListener('click',()=>{
+  const slot=Number(button.dataset.slot),now=performance.now();
+  selectItem(slot);
+  if(slot===lastHotbarTap.slot && now-lastHotbarTap.time<450) {
+    lastHotbarTap={slot:-1,time:0};activateHotbarAction(slot);
+  } else lastHotbarTap={slot,time:now};
+}));
 window.addEventListener('wheel',e=>{
   if(mode!=='playing'||game.driving||!e.deltaY) return;
   e.preventDefault();selectItem(selected+Math.sign(e.deltaY),Math.sign(e.deltaY));
