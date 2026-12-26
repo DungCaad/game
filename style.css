@@ -8,6 +8,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 [hidden]{display:none!important}
 .shell{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 .shell.in-game>.topbar{display:none}
+.shell.in-game .online-controls{display:none}
 .topbar{height:82px;flex:none;display:flex;align-items:center;gap:24px;padding:0 32px;background:#111c1e;border-bottom:1px solid var(--line);z-index:3}
 .brand{display:flex;align-items:center;gap:12px;min-width:205px}
 .brand-mark{color:var(--accent);width:43px;height:43px;display:block}
@@ -67,6 +68,8 @@ h1 em{font-style:normal;color:#e43129}
 .online-controls input{width:100px;text-transform:uppercase;letter-spacing:1.5px}
 .online-controls div button{background:var(--accent);color:white;border-color:var(--accent)}
 .online-controls small{min-height:13px;color:#b8cf9b;font-size:9px;letter-spacing:.1px}
+.pause-room-settings{margin-top:10px;border:1px solid #40534b;border-radius:6px;background:#263b32;color:#e1ebdf;padding:9px 12px;font-weight:700}
+.pause-room-settings:hover{border-color:#9bc666;background:#36502c}
 #room-badge{position:absolute;z-index:4;top:14px;right:18px;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:8px 10px;border:1px solid #40534b;border-radius:8px;background:#14211ee8;color:#dce9df;font-size:10px;letter-spacing:.6px}
 #room-badge .room-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap}
 #room-badge strong{color:var(--accent);font-size:13px;letter-spacing:1.4px}
@@ -200,7 +203,7 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 .map-legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
 .map-legend i{width:10px;height:10px;border-radius:2px;background:var(--map-color)}
 @media(max-width:600px){#radar{width:105px;height:105px;right:10px;bottom:82px}#map-toggle{right:10px;bottom:193px;font-size:10px}}
-@media (pointer:coarse) and (max-width:1100px){
+@media (pointer:coarse) and (max-width:1600px){
   .shell{--phone-map-top:8px;--phone-map-size:min(33vh,72vw)}
   .shell.room-connected{--phone-map-top:8px}
   #touch-controls{display:flex}

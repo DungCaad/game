@@ -406,17 +406,24 @@ function applyPvpHit(remote,state) {
 function updateRoomSettings(hostId,pvp) {
   roomHostId=hostId;pvpEnabled=!!pvp;
   if(game)game.externalEnemyState=multiplayerId!==roomHostId;
-  const button=$('pvp-toggle');button.hidden=false;button.disabled=multiplayerId!==roomHostId;
+  const button=$('pvp-toggle');button.hidden=false;
   const state=pvpEnabled?'Bật':'Tắt';
   button.querySelector('.pvp-full').textContent='Bắn nhau: '+state;
   button.querySelector('.pvp-short').textContent='PvP: '+state;
-  button.title=button.disabled?'Chủ phòng mới đổi được chế độ bắn nhau':'Bật hoặc tắt sát thương giữa người chơi';
   button.classList.toggle('pvp-on',pvpEnabled);
   const settingsButton=$('settings-pvp-toggle');
   settingsButton.textContent='Bắn nhau: '+state;
-  settingsButton.disabled=multiplayerId!==roomHostId;
   settingsButton.classList.toggle('pvp-on',pvpEnabled);
-  $('settings-host-note').textContent=settingsButton.disabled?'Chỉ chủ phòng mới đổi được chế độ bắn nhau.':'Bạn là chủ phòng. Cài đặt được áp dụng cho tất cả người chơi.';
+  refreshRoomSettingsControls();
+}
+function refreshRoomSettingsControls() {
+  const isHost=!!multiplayerSocket&&multiplayerId===roomHostId;
+  const canEdit=isHost&&mode==='paused';
+  const button=$('pvp-toggle'),settingsButton=$('settings-pvp-toggle');
+  button.disabled=!canEdit;
+  button.title=!isHost?'Chỉ chủ phòng mới đổi được chế độ bắn nhau':mode!=='paused'?'Tạm dừng để đổi chế độ bắn nhau':'Bật hoặc tắt sát thương giữa người chơi';
+  settingsButton.disabled=!canEdit;
+  $('settings-host-note').textContent=!isHost?'Chỉ chủ phòng mới đổi được chế độ bắn nhau.':mode!=='paused'?'Tạm dừng trận để chỉnh cài đặt phòng.':'Bạn là chủ phòng. Cài đặt được áp dụng cho tất cả người chơi.';
 }
 function removeRemotePlayer(id) {
   const remote=remotePlayers.get(id);if(!remote)return;
@@ -1062,6 +1069,8 @@ function setMode(next) {
   $('hotbar').hidden=!active;
   $('touch-controls').hidden=!active;
   $('pause').disabled = !active;
+  $('pause-room-settings').hidden=mode!=='paused'||!multiplayerSocket;
+  refreshRoomSettingsControls();
   if (mode === 'paused') {
     $('intro-title').innerHTML = 'Tạm<br><em>dừng.</em>';
     $('intro-text').textContent = 'Trận đấu đang tạm dừng. Tiếp tục khi bạn sẵn sàng.';
@@ -1108,15 +1117,21 @@ $('copy-room').addEventListener('click',async()=>{
   catch {$('copy-room').textContent=roomCode;}
 });
 $('pvp-toggle').addEventListener('click',()=>{
-  if(!multiplayerSocket || multiplayerId!==roomHostId)return;
+  if(!multiplayerSocket || multiplayerId!==roomHostId || mode!=='paused')return;
   multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
 });
 $('room-settings').addEventListener('click',()=>{
+  if(mode!=='paused'){notice('Tạm dừng trận để chỉnh cài đặt phòng');return;}
+  openRoomSettings();
+});
+function openRoomSettings() {
+  if(!multiplayerSocket||mode!=='paused')return;
   $('settings-room-code').textContent=roomCode;
   $('room-settings-dialog').showModal();
-});
+}
+$('pause-room-settings').addEventListener('click',openRoomSettings);
 function sendPvpSetting() {
-  if(!multiplayerSocket || multiplayerId!==roomHostId) return;
+  if(!multiplayerSocket || multiplayerId!==roomHostId || mode!=='paused') return;
   multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
 }
 $('settings-pvp-toggle').addEventListener('click',sendPvpSetting);
