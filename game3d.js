@@ -25,7 +25,6 @@ document.addEventListener('pointerdown',()=>audio.unlock());
 $('audio-toggle').addEventListener('click',()=>{
   if(!audio.available) {notice('Chưa có tệp âm thanh trong thư mục audio');return;}
   audio.setMuted(!audio.muted);audio.unlock();
-  $('audio-toggle').textContent=audio.muted?'🔇':'🔊';
   $('audio-toggle').setAttribute('aria-pressed',String(audio.muted));
   $('audio-toggle').setAttribute('aria-label',audio.muted?'Bật âm thanh':'Tắt âm thanh');
 });
