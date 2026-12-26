@@ -1152,7 +1152,8 @@ $('pvp-toggle').addEventListener('click',()=>{
   multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
 });
 $('room-settings').addEventListener('click',()=>{
-  if(mode!=='paused'){notice('Tạm dừng trận để chỉnh cài đặt phòng');return;}
+  if(mode==='playing'){setMode('paused');return;}
+  if(mode!=='paused')return;
   openRoomSettings();
 });
 function openRoomSettings() {
