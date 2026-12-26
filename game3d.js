@@ -874,9 +874,21 @@ function setPointer(e) {
   pointer.set((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1);
   hasPointer = true;
 }
+function beginFloatingStick(e,kind) {
+  const stick=$(kind==='move'?'move-stick':'aim-stick'),controls=$('touch-controls'),rect=controls.getBoundingClientRect();
+  stick.style.left=(e.clientX-rect.left)+'px';stick.style.top=(e.clientY-rect.top)+'px';
+  stick.classList.add('active');stick.dataset.pointerId=String(e.pointerId);
+  try {stick.setPointerCapture(e.pointerId);} catch {delete stick.dataset.pointerId;stick.classList.remove('active');return;}
+  stick.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY}));
+}
 renderer.domElement.addEventListener('pointermove', setPointer);
 renderer.domElement.addEventListener('pointerdown', e => {
   if (mode !== 'playing' || e.button !== 0) return;
+  if(matchMedia('(pointer:coarse)').matches && !game.driving && !game.carriedBag) {
+    e.preventDefault();
+    const rect=renderer.domElement.getBoundingClientRect();
+    beginFloatingStick(e,e.clientX<rect.left+rect.width/2?'move':'aim');return;
+  }
   setPointer(e);
   if(game.carriedBag) {
     firing=false;aimRay.setFromCamera(pointer,camera);
@@ -918,7 +930,7 @@ for(const [id,kind] of [['move-stick','move'],['aim-stick','aim']]) {
   };
   const endPointer=e=>{
     if(stick.dataset.pointerId!==String(e.pointerId))return;
-    delete stick.dataset.pointerId;knob.style.transform='translate(-50%,-50%)';
+    delete stick.dataset.pointerId;stick.classList.remove('active');knob.style.transform='translate(-50%,-50%)';
     if(kind==='move')touchMoveInput=null;
     else {touchAimInput=null;firing=false;}
   };
@@ -1182,6 +1194,13 @@ $('settings-pvp-toggle').addEventListener('click',sendPvpSetting);
 $('close-room-settings').addEventListener('click',()=>$('room-settings-dialog').close());
 $('pause').addEventListener('click', () => { if (mode === 'playing') setMode('paused'); });
 $('vehicle-prompt').addEventListener('click',()=>toggleVehicle());
+$('loot-label').addEventListener('click',()=>{
+  if(mode!=='playing'||!game)return;
+  if(game.cooking) {game.action('cook');notice('Đã hủy nướng thịt');return;}
+  if(!game.looting&&!game.lootTarget()) {notice('Hãy đến gần đồ để nhặt');return;}
+  firing=false;
+  if(!game.action('loot')) notice('Không thể nhặt lúc này');
+});
 function toggleTownMap() {
   const dialog=$('town-map');
   if(dialog.open) {dialog.close();return;}
@@ -1262,7 +1281,7 @@ function renderTownMap(canvas,overview) {
   });
 }
 function updateHud() {
-  const owned={axe:game.hasAxe,shovel:game.hasShovel};
+  const owned={axe:game.hasAxe,shovel:game.hasShovel,ak:game.hasAk,sniper:game.hasSniper};
   document.querySelectorAll('[data-slot]').forEach((button,i)=>{
     const tool=ITEMS[i],max=OutpostGame.TOOL_DURABILITY[tool];
     if(!max) return;
@@ -1309,8 +1328,14 @@ function updateHud() {
   }
   const loot=game.looting,lootTarget=game.lootTarget();
   $('loot-prompt').hidden=!loot&&!game.cooking&&!lootTarget&&selected!==7;
-  $('loot-label').textContent=game.cooking?'Đang nướng · C để hủy':loot?'Đang lục · Q để hủy':lootTarget?.carcass?'Q · Lấy thịt hươu':lootTarget?.container?'Q · Lục tủ hàng':
-    lootTarget?.lootId?'Q · Lục túi cướp':lootTarget?'Q · Lục túi zombie':`Rìu · Gỗ ${game.wood} · Trái chặt / Phải đốt lửa`;
+  const touchLoot=matchMedia('(pointer:coarse)').matches;
+  $('loot-label').textContent=game.cooking?(touchLoot?'Chạm · Hủy nướng':'Đang nướng · C để hủy'):
+    loot?(touchLoot?'Chạm · Dừng lục':'Đang lục · Q để hủy'):
+    lootTarget?.carcass?(touchLoot?'Chạm · Lấy thịt hươu':'Q · Lấy thịt hươu'):
+    lootTarget?.container?(touchLoot?'Chạm · Lục tủ hàng':'Q · Lục tủ hàng'):
+    lootTarget?.lootId?(touchLoot?'Chạm · Lục túi cướp':'Q · Lục túi cướp'):
+    lootTarget?(touchLoot?'Chạm · Lục túi zombie':'Q · Lục túi zombie'):`Rìu · Gỗ ${game.wood} · Trái chặt / Phải đốt lửa`;
+  $('loot-label').disabled=!game.cooking&&!loot&&!lootTarget;
   const lootActivity=game.cooking||loot;
   $('loot-progress').hidden=!lootActivity;
   $('loot-bar').style.width=(lootActivity?100*lootActivity.elapsed/lootActivity.duration:0)+'%';
@@ -1376,7 +1401,7 @@ function step(dt) {
   if(game.repairComplete!==lastRepair) {lastRepair=game.repairComplete;notice('Đã sửa xe · +35 độ bền');}
   if(game.lootResult && game.lootResult.id!==lastLoot) {
     lastLoot=game.lootResult.id;
-    const labels={ammo:'Đạn dự trữ',shotgunAmmo:'Đạn shotgun',medkit:'Túi cứu thương',fuel:'Can xăng xe',repair:'Bộ sửa xe',sawFuel:'Can nhiên liệu cưa',shovel:'Xẻng',clothBag:'Túi vải',axe:'Rìu',food:'Lương thực',water:'Nước uống',rawMeat:'Thịt hươu sống',weapon:'Sửa lại '+({gun:'súng',pickaxe:'cuốc chim',light:'đuốc',chainsaw:'cưa máy',shotgun:'shotgun'}[game.lootResult.tool]||'vũ khí')};
+    const labels={ammo:'Đạn dự trữ',akAmmo:'Đạn AK',sniperAmmo:'Đạn súng tỉa',shotgunAmmo:'Đạn shotgun',medkit:'Túi cứu thương',fuel:'Can xăng xe',repair:'Bộ sửa xe',sawFuel:'Can nhiên liệu cưa',shovel:'Xẻng',clothBag:'Túi vải',axe:'Rìu',food:'Lương thực',water:'Nước uống',rawMeat:'Thịt hươu sống',weaponPickup:'Súng '+(game.lootResult.tool==='ak'?'AK':'tỉa'),weapon:'Sửa lại '+({gun:'súng',pickaxe:'cuốc chim',light:'đuốc',chainsaw:'cưa máy',shotgun:'shotgun'}[game.lootResult.tool]||'vũ khí')};
     const result=game.lootResult;
     notice(result.kind==='empty'?'Không tìm thấy đồ dùng được':'Nhặt được · '+labels[result.kind]+' ×'+result.amount);
   }
@@ -1474,11 +1499,11 @@ function frame(time) {
 }
 function selectItem(index,skip=0) {
   let slot=((index%ITEMS.length)+ITEMS.length)%ITEMS.length;
-  const locked=i=>game && ((i===3 && !game.hasShovel) || (i===7 && !game.hasAxe) ||
+  const locked=i=>game && ((i===3 && !game.hasShovel) || (i===7 && !game.hasAxe) || (i===8 && !game.hasAk) || (i===9 && !game.hasSniper) ||
     (game.toolDurability[ITEMS[i]]!==undefined && game.toolDurability[ITEMS[i]]<=0));
   if(locked(slot)) {
     if(skip) {do {slot=(slot+skip+ITEMS.length)%ITEMS.length;} while(locked(slot));}
-    else {notice(slot===3&&!game.hasShovel?'Hãy tìm xẻng khi lục xác zombie':slot===7&&!game.hasAxe?'Hãy tìm rìu trong tủ cửa hàng':'Vật phẩm đã hỏng');return;}
+    else {notice(slot===3&&!game.hasShovel?'Hãy tìm xẻng khi lục xác zombie':slot===7&&!game.hasAxe?'Hãy tìm rìu trong tủ cửa hàng':slot===8&&!game.hasAk?'Hãy loot để tìm AK':slot===9&&!game.hasSniper?'Hãy loot để tìm súng tỉa':'Vật phẩm đã hỏng');return;}
   }
   selected=slot;
   if(mode==='playing') audio.play('select',.5);

@@ -10,7 +10,7 @@
   <title>Outpost 09 · Sinh tồn 3D</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=rifles-hotbar-1">
+  <link rel="stylesheet" href="./style.css?v=weapon-loot-touch-2">
   <script type="importmap">
     {"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
   </script>
@@ -67,7 +67,7 @@
       <div id="repair-prompt" hidden><strong>Đang sửa xe · F để hủy</strong><span class="meter"><b id="repair-bar"></b></span></div>
       <div id="heal-prompt" hidden><strong>Đang băng bó</strong><span class="meter"><b id="heal-bar"></b></span></div>
       <div id="loot-prompt" hidden>
-        <strong id="loot-label">Q · Lục túi zombie</strong>
+        <button id="loot-label" type="button">Q · Lục túi zombie</button>
         <span id="loot-progress" class="meter" hidden><b id="loot-bar"></b></span>
       </div>
       <aside id="car-status" aria-label="Trạng thái ô tô" hidden>
@@ -205,6 +205,6 @@
       if (event.target?.id === 'game-module' || event.filename?.includes('/game3d.js')) showGameStartupError();
     }, true);
   </script>
-  <script id="game-module" type="module" src="./game3d.js?v=ak-sniper-1" onerror="showGameStartupError()"></script>
+  <script id="game-module" type="module" src="./game3d.js?v=weapon-loot-touch-2" onerror="showGameStartupError()"></script>
 </body>
 </html>

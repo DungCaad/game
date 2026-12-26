@@ -121,6 +121,7 @@ h1 em{font-style:normal;color:#e43129}
 #vehicle-prompt{position:absolute;z-index:3;bottom:92px;left:50%;transform:translateX(-50%);padding:9px 15px;border:1px solid #57704d;background:#152320ed;color:var(--accent);font-size:13px;font-weight:700;border-radius:5px;pointer-events:none;white-space:nowrap}
 #loot-prompt{position:absolute;z-index:3;top:62px;left:50%;transform:translateX(-50%);min-width:155px;padding:9px 13px;border:1px solid #57704d;background:#152320ed;color:var(--accent);font-size:13px;text-align:center;border-radius:5px;pointer-events:none;white-space:nowrap}
 #loot-progress{margin-top:7px}
+#loot-label{padding:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer;pointer-events:none}
 #repair-prompt{position:absolute;z-index:3;top:100px;left:50%;transform:translateX(-50%);min-width:175px;padding:9px 13px;border:1px solid #57704d;background:#152320ed;color:var(--accent);font-size:13px;text-align:center;border-radius:5px;pointer-events:none;white-space:nowrap}
 #repair-prompt .meter{margin-top:7px}
 #car-status{position:absolute;z-index:2;right:20px;bottom:170px;width:175px;padding:10px 12px;border:1px solid #4a6055;border-radius:8px;background:#142321ed;pointer-events:none;font-size:12px}
@@ -173,6 +174,7 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 #close-room-settings{min-width:0;margin-top:8px}
 #touch-controls{display:none;position:absolute;inset:auto 12px 76px;z-index:6;justify-content:space-between;align-items:end;pointer-events:none;user-select:none;-webkit-user-select:none}
 .touch-stick{width:128px;display:flex;align-items:center;flex-direction:column;gap:5px;pointer-events:auto;touch-action:none}
+.touch-stick{transition:opacity .12s ease,visibility .12s ease}
 .stick-base{position:relative;width:116px;height:116px;border:1px solid #a7c0969c;border-radius:50%;background:radial-gradient(circle,#34473bd9 0%,#192723d9 70%);box-shadow:inset 0 0 0 9px #14211c55,0 2px 12px #0008;touch-action:none}
 .stick-knob{position:absolute;left:50%;top:50%;width:50px;height:50px;transform:translate(-50%,-50%);border:1px solid #d3e7b5;background:radial-gradient(circle at 35% 30%,#b8e979e8,#617c4ce8);border-radius:50%;box-shadow:0 2px 8px #0009;pointer-events:none}
 .touch-stick small{color:#dbe9d4;font-size:8px;letter-spacing:1px;text-shadow:0 1px 4px #000;pointer-events:none}
@@ -231,7 +233,9 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 @media (pointer:coarse) and (max-width:1600px){
   .shell{--phone-map-top:8px;--phone-map-size:min(33vh,72vw)}
   .shell.room-connected{--phone-map-top:8px}
-  #touch-controls{display:flex}
+  #touch-controls{display:flex;inset:0}
+  #touch-controls:not(.driving) .touch-stick{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);visibility:hidden;opacity:0;pointer-events:none}
+  #touch-controls:not(.driving) .touch-stick.active{visibility:visible;opacity:1;pointer-events:auto}
   .location,#day-status{display:none!important}
   #game-hud>.hud-box:not(#health-status){display:none!important}
   #health-status{position:fixed;top:8px;left:auto;right:10px;z-index:6;width:160px;min-width:160px;height:43px;padding:5px 7px;background:#14202380;border-color:#78908680}
@@ -248,6 +252,8 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #survival-status button{padding:3px 5px;font-size:9px}
   #vehicle-prompt{pointer-events:auto;min-width:112px;padding:10px 16px;border-color:#93b278;border-radius:8px;background:#15251fee;color:var(--accent);box-shadow:0 3px 12px #0006;font-size:13px;touch-action:manipulation}
   #vehicle-prompt:active{background:#29402e;transform:translateX(-50%) scale(.97)}
+  #loot-label{pointer-events:auto;padding:3px 7px;touch-action:manipulation}
+  #loot-label:active{color:#fff;background:#29402e}
   #radar{top:var(--phone-map-top);left:8px;right:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
   #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);left:8px;right:auto;width:var(--phone-map-size);gap:4px}
   #mobile-game-stats span,#mobile-game-stats button{flex:1 1 0;width:0;min-width:0;justify-content:center;white-space:nowrap}

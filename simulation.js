@@ -152,7 +152,8 @@ class Game {
     this.trees=trees.map(t=>({...t,hits:0,felled:false}));
     for(const tree of this.trees) if(tree.wall) tree.wall.disabled=false;
     this.hasAxe=true;this.wood=0;this.campfires=[];
-    this.toolDurability={...TOOL_DURABILITY};
+    this.toolDurability={...TOOL_DURABILITY,ak:0,sniper:0};
+    this.hasAk=false;this.hasSniper=false;
     this.walls=walls;this.doors=doors;
     this.hazards=hazards;this.hazardCooldown=0;
     this.bags=bags.map((b,i)=>({...b,id:'bag-'+i,hp:80,maxHp:80,carried:false}));
@@ -205,8 +206,8 @@ class Game {
     this.repairing=null;this.repairComplete=0;
     this.sawFuel=SAW_TANK;this.sawCans=1;this.sawReload=0;this.sawRunning=false;this.sawHitClock=0;
     this.shotgunAmmo=6;this.shotgunReserve=18;this.shotgunReload=0;this.shotgunCooldown=0;
-    this.akAmmo=30;this.akReserve=90;this.akReload=0;this.akCooldown=0;this.akSpread=0;
-    this.sniperAmmo=3;this.sniperReserve=12;this.sniperReload=0;this.sniperCooldown=0;
+    this.akAmmo=0;this.akReserve=0;this.akReload=0;this.akCooldown=0;this.akSpread=0;
+    this.sniperAmmo=0;this.sniperReserve=0;this.sniperReload=0;this.sniperCooldown=0;
     this.driving=false;
     this.cars=cars.map(([x,z,yaw],id)=>({id,x,z,yaw,hp:100,fuel:100,repairKits:2,fuelCans:2,exploded:false,explosion:null}));
     this.car=this.cars[0];
@@ -941,9 +942,15 @@ class Game {
     if(this.car.repairKits<3) options.push({kind:'repair',amount:1});
     for(const tool of ['gun','pickaxe','light','chainsaw','shotgun'])
       if(this.toolDurability[tool]<=0) options.push({kind:'weapon',tool,amount:1});
+    if(this.hasAk && this.toolDurability.ak<=0) options.push({kind:'weapon',tool:'ak',amount:1});
+    if(this.hasSniper && this.toolDurability.sniper<=0) options.push({kind:'weapon',tool:'sniper',amount:1});
     if(!this.hasShovel) options.push({kind:'shovel',amount:1});
     if(this.clothBags<12) options.push({kind:'clothBag',amount:1});
     if(this.sawCans<SAW_CAN_LIMIT) options.push({kind:'sawFuel',amount:1});
+    if(!this.hasAk) options.push({kind:'weaponPickup',tool:'ak',amount:1});
+    else if(this.akReserve<120) options.push({kind:'akAmmo',amount:Math.min(30,120-this.akReserve)});
+    if(!this.hasSniper) options.push({kind:'weaponPickup',tool:'sniper',amount:1});
+    else if(this.sniperReserve<30) options.push({kind:'sniperAmmo',amount:Math.min(3,30-this.sniperReserve)});
     const result=options[Math.min(options.length-1,Math.floor(this.random()*options.length))]||{kind:'empty',amount:0};
     if(result.kind==='ammo') p.reserveAmmo+=result.amount;
     if(result.kind==='shotgunAmmo') this.shotgunReserve+=result.amount;
@@ -951,6 +958,14 @@ class Game {
     if(result.kind==='fuel') this.car.fuelCans++;
     if(result.kind==='repair') this.car.repairKits++;
     if(result.kind==='sawFuel') this.sawCans++;
+    if(result.kind==='weaponPickup' && result.tool==='ak') {
+      this.hasAk=true;this.toolDurability.ak=TOOL_DURABILITY.ak;this.akAmmo=30;this.akReserve=60;
+    }
+    if(result.kind==='weaponPickup' && result.tool==='sniper') {
+      this.hasSniper=true;this.toolDurability.sniper=TOOL_DURABILITY.sniper;this.sniperAmmo=3;this.sniperReserve=6;
+    }
+    if(result.kind==='akAmmo') this.akReserve+=result.amount;
+    if(result.kind==='sniperAmmo') this.sniperReserve+=result.amount;
     if(result.kind==='shovel') {this.hasShovel=true;this.toolDurability.shovel=TOOL_DURABILITY.shovel;}
     if(result.kind==='weapon') this.toolDurability[result.tool]=TOOL_DURABILITY[result.tool];
     if(result.kind==='clothBag') this.clothBags+=result.amount;
