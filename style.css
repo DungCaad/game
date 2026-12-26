@@ -168,11 +168,11 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 #car-touch-controls{display:none;position:absolute;inset:0 0 0;justify-content:space-between;align-items:end;pointer-events:none}
 .car-steering,.car-pedals{display:flex;align-items:center;gap:8px;pointer-events:auto;touch-action:none}
 .car-pedals{flex-direction:column;align-items:stretch}
-.car-touch-btn{display:grid;place-content:center;min-width:60px;min-height:60px;padding:8px;border:1px solid #a7c0969c;border-radius:16px;background:linear-gradient(145deg,#263a38e8,#14211ce8);color:#e8f1df;font-size:23px;font-weight:900;box-shadow:0 3px 12px #0008;touch-action:none;user-select:none;-webkit-user-select:none}
+.car-touch-btn{display:grid;place-content:center;min-width:60px;min-height:60px;padding:8px;border:1px solid #a7c09680;border-radius:16px;background:linear-gradient(145deg,#455052ad,#222d30ad);backdrop-filter:blur(5px);color:#e8f1df;font-size:23px;font-weight:900;box-shadow:0 3px 12px #0008;touch-action:none;user-select:none;-webkit-user-select:none}
 .car-touch-btn.pressed{transform:scale(.95);filter:brightness(1.25)}
 .car-touch-btn svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.car-gas{min-height:74px;background:linear-gradient(145deg,#739d4be8,#36502ce8)}
-.car-brake{min-height:64px;background:linear-gradient(145deg,#a6473de8,#552b29e8)}
+.car-gas{min-height:74px}
+.car-brake{min-height:64px}
 #touch-controls.driving .touch-stick{display:none}
 #touch-controls.driving #car-touch-controls{display:flex}
 .name-label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}
