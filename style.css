@@ -146,8 +146,8 @@ h1 em{font-style:normal;color:#e43129}
 #hotbar [data-slot="5"]::before{background-image:url("./assets/hotbar/chainsaw.png")}
 #hotbar [data-slot="6"]::before{background-image:url("./assets/hotbar/shotgun.png")}
 #hotbar [data-slot="7"]::before{background-image:url("./assets/hotbar/axe.png")}
-#hotbar [data-slot="8"]::before{background-image:url("./assets/hotbar/ak.svg")}
-#hotbar [data-slot="9"]::before{background-image:url("./assets/hotbar/sniper.svg")}
+#hotbar [data-slot="8"]::before{background-image:url("./assets/hotbar/ak.png")}
+#hotbar [data-slot="9"]::before{background-image:url("./assets/hotbar/sniper.png")}
 #hotbar button span{font-size:9px;font-weight:700;white-space:nowrap}
 #hotbar button .slot-count{position:absolute;z-index:1;top:2px;right:3px;padding:1px 3px;border:1px solid #607268;border-radius:3px;background:#14211ee8;color:#e2eddd;font-size:8px;line-height:1.15;font-variant-numeric:tabular-nums}
 @media(max-width:600px){#hotbar{max-width:calc(100vw - 8px);overflow-x:auto;scrollbar-width:none;box-sizing:border-box}#hotbar::-webkit-scrollbar{display:none}#hotbar button{flex:0 0 clamp(32px,10vw,48px);width:clamp(32px,10vw,48px);height:49px}#hotbar button::before{width:90%;height:27px}#hotbar{gap:3px}}

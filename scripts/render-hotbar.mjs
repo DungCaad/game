@@ -55,6 +55,7 @@ function exportParts(root,handOnly=false) {
   return parts;
 }
 const pack=await load('weapons/weapons.glb'),shot=await load('weapons/simple_old_shotgun.glb');
+const ak=await load('weapons/ak-47.glb'),sniper=await load('weapons/sniper.glb');
 pack.scene.updateMatrixWorld(true);
 const items={};
 for(const [key,name] of Object.entries({gun:'Handgun',pickaxe:'pickaxee',shovel:'Shovel',light:'Torch',chainsaw:'Chainsaw',axe:'Axe'})) {
@@ -83,6 +84,8 @@ torchFlame.add(torchFire(0xff7320,[[.025,0],[.075,.06],[.06,.13],[.025,.20],[0,.
 torchFlame.add(torchFire(0xffdf70,[[.018,0],[.046,.045],[.032,.11],[0,.18]]));
 items.light={file:'weapons/weapons.glb',parts:exportParts(handTorch)};
 items.shotgun={file:'weapons/simple_old_shotgun.glb',parts:exportParts(shot.scene)};
+items.ak={file:'weapons/ak-47.glb',parts:exportParts(ak.scene)};
+items.sniper={file:'weapons/sniper.glb',parts:exportParts(sniper.scene)};
 const survivor=await load('main/main.glb'),hero=createSurvivorModel(survivor).root;
 hero.traverse(b=>{
   const match=b.isBone && b.name.match(/RightHand(Thumb|Index|Middle|Ring|Pinky)([123])_/);
@@ -94,7 +97,9 @@ hero.traverse(b=>{
 items.hands={file:'main/main.glb',parts:exportParts(hero,true)};
 const temp=path.join(os.tmpdir(),'outpost-hotbar-'+process.pid+'.json');
 try {
-  fs.writeFileSync(temp,JSON.stringify(items));
+  const requested=new Set(process.argv.slice(2));
+  const selected=requested.size?Object.fromEntries(Object.entries(items).filter(([key])=>requested.has(key))):items;
+  fs.writeFileSync(temp,JSON.stringify(selected));
   const result=spawnSync('python',['scripts/render-hotbar.py',temp],{stdio:'inherit'});
   if(result.status!==0) throw new Error('Thumbnail rendering failed');
 } finally {if(fs.existsSync(temp)) fs.unlinkSync(temp);}
