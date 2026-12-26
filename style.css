@@ -1,7 +1,9 @@
 :root{color-scheme:dark;--bg:#110f11;--panel:#1b1719;--line:#463034;--ink:#f2ece9;--muted:#a99b9a;--accent:#e33b35;--amber:#e9b55f;--danger:#ff625c;font-family:Inter,"Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box}
+html,body{overscroll-behavior:none;touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--ink);overflow:hidden}
 button{font:inherit;cursor:pointer;color:inherit}
+button,input{touch-action:manipulation}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 [hidden]{display:none!important}
 .shell{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
@@ -35,7 +37,7 @@ small,.eyebrow,.location,.mission-meta,.intro-hint,.sound-btn,.hud-box,.stat{fon
 #fullscreen-toggle .fs-exit{display:none}
 #fullscreen-toggle[aria-pressed="true"] .fs-enter{display:none}
 #fullscreen-toggle[aria-pressed="true"] .fs-exit{display:block}
-#stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#1b2928;isolation:isolate}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#1b2928;isolation:isolate}
 #viewport{position:absolute;inset:0}
 #viewport canvas{display:block;width:100%;height:100%;touch-action:none}
 #field{display:block;width:100%;height:100%;touch-action:none}
