@@ -190,7 +190,7 @@ class Game {
     });
     this.player = {x:0,y:0,z:0,hp:100,stamina:100,hunger:100,hydration:100,rations:2,waterBottles:2,rawMeat:0,cookedMeat:0,
       ammo:PISTOL_MAGAZINE,reserveAmmo:72,medkits:3,kills:0,aimX:0,aimZ:1};
-    this.remoteTargets=[];this.externalEnemyState=false;this.playerDamageEvents=[];this.enemyDamageEvents=[];this.projectileEvents=[];
+    this.remoteTargets=[];this.externalEnemyState=false;this.playerDamageEvents=[];this.enemyDamageEvents=[];this.projectileEvents=[];this.npcDamageEvents=[];
     this.enemies=[];this.shots=[];this.corpses=[];this.stains=[];this.bloodBursts=[];this.sequence=0;this.stainSequence=0;
     this.raiders=[];this.raiderGroups=[];this.raiderSpeech=[];this.raiderSequence=0;
     this.raiderBases=raiderBases;
@@ -279,6 +279,7 @@ class Game {
   }
   damageRaider(raider,amount,dx=0,dz=0) {
     if(!raider?.alive) return;
+    if(this.externalEnemyState && amount>0) this.npcDamageEvents.push({kind:'raider',id:raider.id,amount,dx,dz});
     if(!raider.retaliateUntil || raider.retaliateUntil<=this.elapsed) {
       raider.dodgeUntil=0;
     }
@@ -533,6 +534,7 @@ class Game {
   }
   damageDeer(deer,amount) {
     if(deer.hp<=0) return;
+    if(this.externalEnemyState && amount>0) this.npcDamageEvents.push({kind:'deer',id:deer.id,amount,dx:0,dz:0});
     deer.hp=Math.max(0,deer.hp-amount);
     if(deer.hp>0) {deer.flee=5;return;}
     deer.diedAt=this.elapsed;deer.speed=0;
@@ -545,6 +547,20 @@ class Game {
     enemy.hp=Math.max(0,enemy.hp-amount);
     if(enemy.hp<=0)this.award(enemy);
     return true;
+  }
+  applyNpcDamage(kind,id,amount,dx=0,dz=0) {
+    if(!Number.isFinite(amount)||amount<=0)return false;
+    if(kind==='raider') {
+      const raider=this.raiders.find(r=>r.id===id&&r.alive);
+      if(!raider)return false;
+      this.damageRaider(raider,amount,dx,dz);return true;
+    }
+    if(kind==='deer') {
+      const deer=this.deer.find(d=>d.id===id&&d.hp>0);
+      if(!deer)return false;
+      this.damageDeer(deer,amount);return true;
+    }
+    return false;
   }
   nearCampfire() {return this.campfires.some(f=>distance(f,this.player)<=2.5);}
   nearestCar(p,range=3.2) {
@@ -1102,6 +1118,7 @@ class Game {
     this.playerDamageEvents=[];
     this.enemyDamageEvents=[];
     this.projectileEvents=[];
+    this.npcDamageEvents=[];
     const startingHp=this.player.hp;
     const previousTime=this.elapsed;
     this.elapsed+=dt;
@@ -1406,7 +1423,7 @@ class Game {
     this.shots=this.shots.filter(s=>s.life>0);
     this.enemies=this.enemies.filter(e=>e.hp>0);
     if(this.navigation) this.navigation.update(this.driving?this.car:p,this.obstacles);
-    this.updateRaiders(dt);
+    if(!this.externalEnemyState) this.updateRaiders(dt);
     const targetPlayers=[p,...(this.remoteTargets||[])].filter(target=>target && target.hp>0 && !target.driving);
     if(!this.externalEnemyState) for(const e of this.enemies) {
       e.bite-=dt;
@@ -1459,7 +1476,7 @@ class Game {
       }
     }
     for(const car of this.cars) this.explodeCar(car);
-    Wildlife.updateDeer(this,dt,{wrap,delta});
+    if(!this.externalEnemyState) Wildlife.updateDeer(this,dt,{wrap,delta});
     if(p.hp<startingHp && this.healing) {this.healing=null;this.healInterrupted++;}
     if(p.hp<=0){this.phase='ended';return;}
     if(!this.externalEnemyState && this.phase==='attack' && !this.remaining && !this.enemies.length){

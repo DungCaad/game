@@ -228,11 +228,12 @@ export function createGroupVisuals(T,scene,assets,referenceRoot=null,referenceCl
     root.scale.setScalar(kind==='pistol'||kind==='bat'||kind==='knife' ? .72 : kind==='axe' ? .95 : .9);
     return root;
   }
-  let current=null,actors=[];
+  let current=null,actors=[],rosterKey='';
   function update(game,delta,wallCorrection,dt=1/60) {
-    if(current!==game) {
+    const nextRoster=game.raiders.map(member=>member.id+':'+member.variant+':'+member.weapon).join('|');
+    if(current!==game || nextRoster!==rosterKey) {
       for(const a of actors) scene.remove(a.root);
-      current=game;actors=[];
+      current=game;rosterKey=nextRoster;actors=[];
       for(const member of game.raiders) {
         const root=cloneSkeleton(templates[member.variant%templates.length]),bones={};
         root.traverse(o=>{
@@ -277,8 +278,11 @@ export function createGroupVisuals(T,scene,assets,referenceRoot=null,referenceCl
       }
     }
     const p=game.player;
+    const membersById=new Map(game.raiders.map(member=>[member.id,member]));
     for(const a of actors) {
-      const m=a.member,dx=delta(m.x,p.x),dz=delta(m.z,p.z);
+      const m=membersById.get(a.member.id);if(!m)continue;
+      a.member=m;
+      const dx=delta(m.x,p.x),dz=delta(m.z,p.z);
       const car=m.drivingCarId==null?null:game.cars.find(c=>c.id===m.drivingCarId);
       const boardingCar=m.boardingCarId==null?null:game.cars.find(c=>c.id===m.boardingCarId);
       // Hide raiders while seated in the car, matching the player's car view;

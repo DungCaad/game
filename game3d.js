@@ -305,7 +305,7 @@ async function load() {
 let game, player, mode = 'intro', hero, heroMixer, heroAction, directionalSteps;
 const remotePlayers=new Map();
 let multiplayerSocket=null,multiplayerId=null,roomHostId=null,pvpEnabled=false,networkTick=0,roomCode='',networkShotSeq=0;
-const networkProjectileQueue=[],networkEnemyHitQueue=[],networkPlayerHitQueue=[];
+const networkProjectileQueue=[],networkEnemyHitQueue=[],networkNpcDamageQueue=[],networkPlayerHitQueue=[];
 const MULTIPLAYER_ENDPOINT='https://outpost-09-rooms.0116476089dung.workers.dev';
 let lastHeroX=0,lastHeroZ=0,walkX=0,walkZ=0;
 let backpedalling=false;
@@ -484,6 +484,8 @@ function connectRoom(code) {
       if(game.applyEnemyDamage(packet.enemyId,packet.amount))
         game.enemyDamageEvents.push({enemyId:packet.enemyId,amount:packet.amount,ownerId:packet.fromId});
     }
+    else if(packet.type==='npc-damage' && multiplayerId===roomHostId)
+      game?.applyNpcDamage(packet.kind,packet.npcId,packet.amount,packet.dx,packet.dz);
     else if(packet.type==='enemy-hit' && multiplayerId!==roomHostId && packet.fromId!==multiplayerId)
       game?.applyEnemyDamage(packet.enemyId,packet.amount);
     else if(packet.type==='player-damage' && packet.targetId===multiplayerId)applyRoomDamage(packet.amount);
@@ -514,13 +516,27 @@ function syncRoomState(dt) {
   }
   for(const event of networkEnemyHitQueue.splice(0)) if(event.source==='melee')
     multiplayerSocket.send(JSON.stringify({type:'enemy-damage',enemyId:event.enemyId,amount:event.amount}));
+  for(const event of networkNpcDamageQueue.splice(0))
+    multiplayerSocket.send(JSON.stringify({type:'npc-damage',kind:event.kind,npcId:event.id,amount:event.amount,dx:event.dx,dz:event.dz}));
   for(const event of networkPlayerHitQueue.splice(0)) multiplayerSocket.send(JSON.stringify({type:'player-damage',targetId:event.targetId,amount:event.amount}));
   if(multiplayerId===roomHostId) {
     const copyEnemy=e=>({id:e.id,x:e.x,y:e.y,z:e.z,hp:e.hp,maxHp:e.maxHp,heavy:e.heavy,speed:e.speed,bite:e.bite,turn:e.turn,
       phase:e.phase,faceX:e.faceX,faceZ:e.faceZ,carHit:e.carHit,fallLeft:e.fallLeft,pushX:e.pushX,pushZ:e.pushZ,attack:e.attack});
+    const copyRaider=r=>({id:r.id,groupId:r.groupId,x:r.x,y:r.y,z:r.z,yaw:r.yaw,variant:r.variant,hp:r.hp,maxHp:r.maxHp,
+      speed:r.speed,alertedUntil:r.alertedUntil,weapon:r.weapon,cooldown:r.cooldown,attack:r.attack,phase:r.phase,speechUntil:r.speechUntil,
+      alive:r.alive,dodgeCooldown:r.dodgeCooldown,dodgeUntil:r.dodgeUntil,dodgeX:r.dodgeX,dodgeZ:r.dodgeZ,baseX:r.baseX,baseZ:r.baseZ,
+      patrolTarget:r.patrolTarget,patrolBlocked:r.patrolBlocked,lastKnown:r.lastKnown,retaliateUntil:r.retaliateUntil,
+      drivingCarId:r.drivingCarId,boardingCarId:r.boardingCarId,boardingPhase:r.boardingPhase,boardingProgress:r.boardingProgress,
+      boardingElapsed:r.boardingElapsed,boardingSide:r.boardingSide,diedAt:r.diedAt,pushX:r.pushX,pushZ:r.pushZ,lootId:r.lootId,
+      looted:r.looted,muzzleFlashUntil:r.muzzleFlashUntil});
+    const copyDeer=d=>({id:d.id,x:d.x,y:d.y,z:d.z,yaw:d.yaw,speed:d.speed,phase:d.phase,scale:d.scale,hp:d.hp,
+      antlers:d.antlers,wander:d.wander,wanderTime:d.wanderTime,flee:d.flee,diedAt:d.diedAt});
+    const copyCar=c=>({id:c.id,x:c.x,z:c.z,yaw:c.yaw,hp:c.hp,fuel:c.fuel,exploded:c.exploded,
+      raiderDriver:c.raiderDriver,raiderBoarder:c.raiderBoarder,raiderSpeed:c.raiderSpeed,explosion:c.explosion});
     multiplayerSocket.send(JSON.stringify({type:'world',world:{elapsed:game.elapsed,phase:game.phase,wave:game.wave,timer:game.timer,
       remaining:game.remaining,spawnClock:game.spawnClock,score:game.score,enemies:game.enemies.map(copyEnemy),
-      corpses:game.corpses,stains:game.stains}}));
+      corpses:game.corpses,stains:game.stains,raiders:game.raiders.map(copyRaider),deer:game.deer.map(copyDeer),
+      deerCarcasses:game.deerCarcasses,cars:game.cars.map(copyCar)}}));
   }
 }
 function applyRoomWorld(world) {
@@ -528,6 +544,15 @@ function applyRoomWorld(world) {
   game.externalEnemyState=true;game.elapsed=world.elapsed;game.phase=world.phase;game.wave=world.wave;game.timer=world.timer;
   game.remaining=world.remaining;game.spawnClock=world.spawnClock;game.score=world.score;
   game.enemies=world.enemies||[];game.corpses=world.corpses||[];game.stains=world.stains||[];
+  if(Array.isArray(world.raiders))game.raiders=world.raiders;
+  if(Array.isArray(world.deer))game.deer=world.deer;
+  if(Array.isArray(world.deerCarcasses))game.deerCarcasses=world.deerCarcasses;
+  if(Array.isArray(world.cars)) for(const state of world.cars) {
+    const car=game.cars.find(item=>item.id===state.id);
+    if(!car || (game.driving && car===game.car))continue;
+    Object.assign(car,{x:state.x,z:state.z,yaw:state.yaw,hp:state.hp,fuel:state.fuel,exploded:state.exploded,
+      raiderDriver:state.raiderDriver,raiderBoarder:state.raiderBoarder,raiderSpeed:state.raiderSpeed,explosion:state.explosion});
+  }
 }
 function applyRoomProjectile(packet) {
   if(!game || !packet || !Number.isFinite(packet.x)||!Number.isFinite(packet.z)||!Number.isFinite(packet.dx)||!Number.isFinite(packet.dz))return;
@@ -1420,6 +1445,7 @@ function step(dt) {
     if(multiplayerId!==roomHostId) {
       networkProjectileQueue.push(...game.projectileEvents);
       networkEnemyHitQueue.push(...game.enemyDamageEvents);
+      networkNpcDamageQueue.push(...game.npcDamageEvents);
     }
     if(multiplayerId===roomHostId)networkPlayerHitQueue.push(...game.playerDamageEvents);
   }
