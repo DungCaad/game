@@ -1276,7 +1276,7 @@ function renderTownMap(canvas,overview) {
     center:overview?{x:0,z:0}:player,scale:overview?(canvas.width-16)/240:canvas.width/76,
     shapes:[...(houses?.mapShapes||[]),...(storeBuilding?.mapShapes||[]),...(townProps?.mapShapes||[]),...(banditBases?.mapShapes||[])],
     roads:TOWN_ROADS,cars:game.cars,enemies:game.enemies,
-    player:{x:player.x,z:player.z,aimYaw:game.driving?game.car.yaw:Math.atan2(player.aimX,player.aimZ)},
+    player:{x:player.x,z:player.z,aimYaw:game.driving?game.car.yaw:(hero?.rotation.y??Math.atan2(player.aimX,player.aimZ))},
     delta:OutpostGame.delta,overview
   });
 }
