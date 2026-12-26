@@ -161,6 +161,12 @@ export class GameRoom {
       aimX: safeNumber(packet.player.aimX,prev.aimX),
       aimZ: safeNumber(packet.player.aimZ,prev.aimZ),
       firing: packet.player.firing===true,
+      vehicle:packet.player.vehicle&&typeof packet.player.vehicle==='object'?{
+        id:Math.max(0,Math.min(32,Math.round(safeNumber(packet.player.vehicle.id,0)))),
+        x:safeNumber(packet.player.vehicle.x,0),z:safeNumber(packet.player.vehicle.z,0),
+        yaw:safeNumber(packet.player.vehicle.yaw,0),hp:Math.max(0,Math.min(100,safeNumber(packet.player.vehicle.hp,100))),
+        fuel:Math.max(0,Math.min(100,safeNumber(packet.player.vehicle.fuel,100))),exploded:packet.player.vehicle.exploded===true
+      }:null,
       melee:packet.player.melee&&['hands','pickaxe','shovel','light','axe'].includes(packet.player.melee.item)?{
         item:packet.player.melee.item,age:Math.max(0,Math.min(1,safeNumber(packet.player.melee.age,0))),
         duration:Math.max(.1,Math.min(1,safeNumber(packet.player.melee.duration,.5))),

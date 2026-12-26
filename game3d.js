@@ -399,8 +399,14 @@ function applyRemoteState(state) {
   remote.moving=!!state.moving;remote.firing=!!state.firing;remote.dead=!!state.dead||nextHp<=0;remote.hp=nextHp;
   remote.melee=state.melee&&['hands','pickaxe','shovel','light','axe'].includes(state.melee.item)?state.melee:null;
   remote.consume=state.consume && ['eat','drink'].includes(state.consume.kind)?state.consume:null;
+  remote.vehicle=state.vehicle||null;
   remote.equipment.setConsumable(remote.consume?.kind||null);
   remote.hp=Number.isFinite(state.hp)?state.hp:(remote.dead?0:100);remote.driving=!!state.driving;
+  if(game&&multiplayerId===roomHostId&&remote.driving&&remote.vehicle) {
+    const car=game.cars.find(item=>item.id===remote.vehicle.id);
+    if(car&&!(game.driving&&car===game.car))Object.assign(car,{x:remote.vehicle.x,z:remote.vehicle.z,yaw:remote.vehicle.yaw,
+      hp:Math.min(car.hp,remote.vehicle.hp),fuel:Math.min(car.fuel,remote.vehicle.fuel),exploded:car.exploded||remote.vehicle.exploded});
+  }
   if(game && multiplayerId===roomHostId) game.remoteTargets=[...remotePlayers.values()].map(other=>({id:other.id,
     x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving}));
   if(remote.item!==state.item){remote.item=state.item;remote.equipment.select(ITEMS[state.item]||ITEMS[0]);}
@@ -570,9 +576,11 @@ function syncRoomState(dt) {
   if(!multiplayerSocket || multiplayerSocket.readyState!==WebSocket.OPEN || !game || !player || !['playing','dying','ended'].includes(mode))return;
   networkTick+=dt;
   if(networkTick<.08)return;networkTick=0;
-  multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:hero?.rotation.y||0,
+  multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:game.driving?game.car.yaw:hero?.rotation.y||0,
     moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,dead:player.hp<=0,item:selected,
     shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing,hp:player.hp,driving:!!game.driving,
+    vehicle:game.driving?{id:game.car.id,x:game.car.x,z:game.car.z,yaw:game.car.yaw,hp:game.car.hp,fuel:game.car.fuel,
+      exploded:game.car.exploded}:null,
     melee:game.melee?{item:game.melee.item,age:game.melee.age,duration:game.melee.duration,side:game.melee.side,
       aimX:game.melee.aimX,aimZ:game.melee.aimZ,hit:game.melee.hit}:null,
     consume:consumeAnimation?{kind:consumeKind,elapsed:consumeAnimation.elapsed,duration:consumeAnimation.duration}:null}}));
