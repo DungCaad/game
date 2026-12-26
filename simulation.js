@@ -206,7 +206,7 @@ class Game {
     this.repairing=null;this.repairComplete=0;
     this.sawFuel=SAW_TANK;this.sawCans=1;this.sawReload=0;this.sawRunning=false;this.sawHitClock=0;
     this.shotgunAmmo=6;this.shotgunReserve=18;this.shotgunReload=0;this.shotgunCooldown=0;
-    this.akAmmo=0;this.akReserve=0;this.akReload=0;this.akCooldown=0;this.akSpread=0;
+    this.akAmmo=0;this.akReserve=0;this.akReload=0;this.akCooldown=0;this.akBursting=false;this.akBurstAngle=0;
     this.sniperAmmo=0;this.sniperReserve=0;this.sniperReload=0;this.sniperCooldown=0;
     this.driving=false;
     this.cars=cars.map(([x,z,yaw],id)=>({id,x,z,yaw,hp:100,fuel:100,repairKits:2,fuelCans:2,exploded:false,explosion:null}));
@@ -1190,7 +1190,8 @@ class Game {
       }
     }
     this.shotgunCooldown=Math.max(0,this.shotgunCooldown-dt);
-    this.akCooldown=Math.max(0,this.akCooldown-dt);this.akSpread=Math.max(0,this.akSpread-dt*.58);
+    this.akCooldown=Math.max(0,this.akCooldown-dt);
+    if(!input.firing || input.item!=='ak' || this.akReload) {this.akBursting=false;this.akBurstAngle=0;}
     this.sniperCooldown=Math.max(0,this.sniperCooldown-dt);
     for(const weapon of ['ak','sniper']) {
       const reloadField=weapon+'Reload',ammoField=weapon+'Ammo',reserveField=weapon+'Reserve',magazine=weapon==='ak'?30:3;
@@ -1304,11 +1305,17 @@ class Game {
     }
     if(input.firing && item==='ak' && this.toolDurability.ak>0 && !this.driving && !this.looting && !this.repairing &&
       !this.akReload && !this.akCooldown && this.akAmmo>0) {
-      this.akAmmo--;this.akCooldown=.115;this.akSpread=Math.min(.24,this.akSpread+.032);this.wearTool('ak');
+      this.akAmmo--;this.akCooldown=.115;this.wearTool('ak');
       const m=input.muzzle,x=m?wrap(m.x):p.x,y=m?m.y:p.y+1.1,z=m?wrap(m.z):p.z;
       const tx=delta(input.aimX,x),tz=delta(input.aimZ,z),length=Math.hypot(tx,tz)||1;
-      const angle=Math.atan2(length>.1?tx/length:p.aimX,length>.1?tz/length:p.aimZ);
-      const a=angle+(this.random()-.5)*this.akSpread,range=65,speed=38;
+      const aimAngle=Math.atan2(length>.1?tx/length:p.aimX,length>.1?tz/length:p.aimZ);
+      if(this.akBursting) {
+        const step=(2+this.random())*Math.PI/180;
+        let direction=this.random()<.5?-1:1;
+        if(Math.abs(this.akBurstAngle+direction*step)>.28) direction*=-1;
+        this.akBurstAngle+=direction*step;
+      } else {this.akBursting=true;this.akBurstAngle=0;}
+      const a=aimAngle+this.akBurstAngle,range=65,speed=38;
       const shot={id:++this.sequence,x,y,z,dx:Math.sin(a)*speed,dz:Math.cos(a)*speed,life:range/speed,damage:14};
       this.shots.push(shot);this.projectileEvents.push({...shot,item:'ak'});this.lastShot=shot.id;this.lastShotItem='ak';
       this.emitNoise(p.x,p.z,48);
