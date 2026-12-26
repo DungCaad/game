@@ -1308,8 +1308,6 @@ function updateHud() {
   $('car-supplies').textContent='E · Xăng ('+game.car.fuelCans+')  /  F · Sửa ('+game.car.repairKits+')';
   $('wave').textContent=String(game.wave).padStart(2,'0');
   $('survived').textContent=Math.floor(game.elapsed/60)+':'+String(Math.floor(game.elapsed%60)).padStart(2,'0');
-  const skyChange= Math.ceil(clock.remaining);
-  $('mobile-survived').textContent=Math.floor(skyChange/60)+':'+String(skyChange%60).padStart(2,'0');
   $('score').textContent=String(game.score).padStart(5,'0');
   const health=THREE.MathUtils.clamp(player.hp,0,100);
   $('hp-bar').style.width=health+'%';
