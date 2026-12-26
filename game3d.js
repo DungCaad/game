@@ -1065,6 +1065,7 @@ function activateHotbarAction(slot) {
   if(selected!==slot)return;
   input();firing=false;
   if(slot===1) notice(game.action('reload')?'Đang nạp súng lục':'Không thể nạp · kiểm tra đạn dự trữ');
+  else if(slot===6) notice(game.action('shotgunReload')?'Đang nạp shotgun':'Không thể nạp · kiểm tra đạn dự trữ');
   else if(slot===3) notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags||!game.sand?'Cần túi vải và cát':'Không thể làm bao lúc này');
   else if(slot===7) createCampfireAhead();
 }
