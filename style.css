@@ -32,6 +32,9 @@ small,.eyebrow,.location,.mission-meta,.intro-hint,.sound-btn,.hud-box,.stat{fon
 #audio-toggle .audio-off{display:none}
 #audio-toggle[aria-pressed="true"] .audio-on{display:none}
 #audio-toggle[aria-pressed="true"] .audio-off{display:block}
+#fullscreen-toggle .fs-exit{display:none}
+#fullscreen-toggle[aria-pressed="true"] .fs-enter{display:none}
+#fullscreen-toggle[aria-pressed="true"] .fs-exit{display:block}
 #stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#1b2928;isolation:isolate}
 #viewport{position:absolute;inset:0}
 #viewport canvas{display:block;width:100%;height:100%;touch-action:none}

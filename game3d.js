@@ -28,6 +28,32 @@ $('audio-toggle').addEventListener('click',()=>{
   $('audio-toggle').setAttribute('aria-pressed',String(audio.muted));
   $('audio-toggle').setAttribute('aria-label',audio.muted?'Bật âm thanh':'Tắt âm thanh');
 });
+function syncFullscreenButton() {
+  const active=!!(document.fullscreenElement || document.webkitFullscreenElement);
+  const button=$('fullscreen-toggle');
+  button.setAttribute('aria-pressed',String(active));
+  button.setAttribute('aria-label',active?'Thoát toàn màn hình':'Bật toàn màn hình');
+  button.title=active?'Thoát toàn màn hình':'Toàn màn hình';
+}
+async function toggleFullscreen() {
+  const active=document.fullscreenElement || document.webkitFullscreenElement;
+  try {
+    if(active) {
+      const exit=document.exitFullscreen || document.webkitExitFullscreen;
+      if(exit) await exit.call(document);
+      return;
+    }
+    const root=document.documentElement,enter=root.requestFullscreen || root.webkitRequestFullscreen;
+    if(enter) { await enter.call(root,{navigationUI:'hide'}); return; }
+  } catch(err) {
+    console.warn('Fullscreen request was not accepted',err);
+  }
+  const installed=!!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+  notice(installed?'Game đang mở ở chế độ ứng dụng':'Trên iPhone: Chia sẻ · Thêm vào Màn hình chính');
+}
+$('fullscreen-toggle').addEventListener('click',toggleFullscreen);
+document.addEventListener('fullscreenchange',syncFullscreenButton);
+document.addEventListener('webkitfullscreenchange',syncFullscreenButton);
 const viewport = $('viewport');
 const scene = new THREE.Scene();
 let deerVisuals,groupVisuals,flameFactory;
