@@ -1122,6 +1122,7 @@ function sendPvpSetting() {
 $('settings-pvp-toggle').addEventListener('click',sendPvpSetting);
 $('close-room-settings').addEventListener('click',()=>$('room-settings-dialog').close());
 $('pause').addEventListener('click', () => { if (mode === 'playing') setMode('paused'); });
+$('vehicle-prompt').addEventListener('click',()=>toggleVehicle());
 function toggleTownMap() {
   const dialog=$('town-map');
   if(dialog.open) {dialog.close();return;}
@@ -1233,8 +1234,8 @@ function updateHud() {
   const nearCar=game.nearestCar(player),statusCar=game.driving?game.car:nearCar||game.car;
   $('vehicle-prompt').hidden=!game.driving&&!nearCar;
   $('vehicle-prompt').textContent=game.driving
-    ? 'Chuột phải · Xuống xe   |   '+Math.round(Math.abs(carSpeed)*3.6)+' km/h'
-    : 'Chuột phải · Vào xe';
+    ? (matchMedia('(pointer:coarse)').matches?'Xuống xe':'Chuột phải · Xuống xe   |   '+Math.round(Math.abs(carSpeed)*3.6)+' km/h')
+    : (matchMedia('(pointer:coarse)').matches?'Vào xe':'Chuột phải · Vào xe');
   $('car-status').hidden=!game.driving&&!nearCar;
   $('repair-prompt').hidden=!game.repairing;
   $('repair-bar').style.width=(game.repairing?100*game.repairing.elapsed/game.repairing.duration:0)+'%';
