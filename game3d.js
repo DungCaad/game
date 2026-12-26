@@ -7,7 +7,7 @@ import { makeGroundTexture } from './ground-texture.mjs';
 import { createVehicleEffects } from './vehicle-effects.mjs';
 import { prepareHouses, TOWN_HOUSE_LAYOUT } from './houses.mjs';
 import { createTownProps, TOWN_ROADS } from './town.mjs';
-import { drawTownMap } from './town-map.mjs?v=room-teammate-heading-2';
+import { drawTownMap } from './town-map.mjs?v=room-map-movement-3';
 import { createSurvivalResources } from './survival-resources.mjs';
 import { createDeerVisuals } from './deer-visuals.mjs';
 import { createGroupVisuals } from './rob-visuals.mjs';
@@ -1481,9 +1481,11 @@ function renderTownMap(canvas,overview) {
     center:overview?{x:0,z:0}:player,scale:overview?(canvas.width-16)/240:canvas.width/76,
     shapes:[...(houses?.mapShapes||[]),...(storeBuilding?.mapShapes||[]),...(townProps?.mapShapes||[]),...(banditBases?.mapShapes||[])],
     roads:TOWN_ROADS,cars:game.cars,enemies:game.enemies,
-    player:{id:multiplayerId,x:player.x,z:player.z,aimYaw:game.driving?game.car.yaw:(hero?.rotation.y??Math.atan2(player.aimX,player.aimZ))},
+    player:{id:multiplayerId,x:player.x,z:player.z,aimYaw:game.driving?game.car.yaw:
+      Math.hypot(walkX,walkZ)>.1?Math.atan2(walkX,walkZ):(hero?.rotation.y??Math.atan2(player.aimX,player.aimZ))},
     players:[...remotePlayers.values()].map(remote=>({id:remote.id,x:remote.targetX??remote.x,z:remote.targetZ??remote.z,
-      yaw:remote.targetYaw??remote.yaw,dead:remote.dead})),
+      yaw:remote.moving&&Math.hypot(remote.moveX||0,remote.moveZ||0)>.1?Math.atan2(remote.moveX,remote.moveZ):remote.targetYaw??remote.yaw,
+      dead:remote.dead})),
     delta:OutpostGame.delta,overview
   });
 }
