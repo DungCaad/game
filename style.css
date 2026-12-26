@@ -199,7 +199,7 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   .health-line{gap:6px}
   #health-meter{height:9px;flex:1;min-width:0;margin-top:5px;background:#35454580}
   #use-medkit{padding:3px 5px;font-size:10px;background:#263b32cc}
-  #survival-status{top:55px;left:10px;width:160px;height:calc(33vh - 52px);min-height:100px;padding:7px 8px;
+  #survival-status{top:55px;left:auto;right:10px;width:160px;height:calc(33vh - 52px);min-height:100px;padding:7px 8px;
     display:flex;flex-direction:column;justify-content:space-around;gap:4px;background:#14202380;border-color:#78908680}
   #survival-status .survival-row{gap:5px}
   #survival-status .survival-row+.survival-row{margin-top:0}
