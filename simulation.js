@@ -368,7 +368,7 @@ class Game {
         life:100/speed,remainingRange:100,damage:weapon.damage});
       this.lastRaiderShot=this.sequence;
     }
-    actor.muzzleFlashUntil=this.elapsed+.105;
+    actor.muzzleFlashUntil=this.elapsed+(weapon.name==='shotgun'?.12:.075);
   }
   updateRaiders(dt) {
     const p=this.player,spoken=new Set(this.raiderSpeech.filter(s=>s.until>this.elapsed).map(s=>s.id));

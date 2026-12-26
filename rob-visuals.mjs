@@ -1,4 +1,5 @@
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
+import {createMuzzleFlash} from './muzzle-flash.mjs';
 const smoothStep=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const isUpperArm=name=>/(?:UpperArm|LeftArm|RightArm)/i.test(name) && !/(?:Fore|Lower)/i.test(name);
 const isForearm=name=>/(?:Forearm|ForeArm|LowerArm)/i.test(name);
@@ -157,14 +158,11 @@ export function createGroupVisuals(T,scene,assets,referenceRoot=null,referenceCl
     const anchor=new T.Vector3(center.x,bounds.min.y+size.y*.55,bounds.min.z+size.z*.27);
     shift.position.copy(anchor).multiplyScalar(-1);shift.add(copy);scaled.add(shift);pivot.add(scaled);
     scaled.scale.setScalar(1/size.z);pivot.position.z=.04;root.add(pivot);
-    const flash=new T.Group();
+    const {root:flash,light}=createMuzzleFlash(T);
     flash.position.set((center.x-anchor.x)/size.z,
       (bounds.min.y+size.y*.84-anchor.y)/size.z+.03,
       .04+(bounds.max.z-anchor.z)/size.z);
-    flash.visible=false;
-    const glow=new T.MeshBasicMaterial({color:0xffb638,toneMapped:false});
-    const core=new T.Mesh(new T.OctahedronGeometry(.11),glow);core.scale.set(.75,.75,1.6);flash.add(core);
-    const flame=new T.Mesh(new T.ConeGeometry(.07,.28,6),glow);flame.rotation.x=Math.PI/2;flame.position.z=.12;flash.add(flame);
+    flash.userData.light=light;flash.userData.baseScale=1;
     root.add(flash);root.userData.muzzleFlash=flash;
     root.traverse(o=>{if(o.isMesh)o.castShadow=true;});
     return root;
@@ -188,10 +186,8 @@ export function createGroupVisuals(T,scene,assets,referenceRoot=null,referenceCl
     if(firearm) pivot.position.y=.085;
     root.add(pivot);
     if(firearm) {
-      const flash=new T.Group();flash.position.set(0,.035,length+.005);flash.visible=false;
-      const glow=new T.MeshBasicMaterial({color:0xffb638,toneMapped:false});
-      const core=new T.Mesh(new T.OctahedronGeometry(.11),glow);core.scale.set(.75,.75,1.6);flash.add(core);
-      const flame=new T.Mesh(new T.ConeGeometry(.07,.28,6),glow);flame.rotation.x=Math.PI/2;flame.position.z=.12;flash.add(flame);
+      const {root:flash,light}=createMuzzleFlash(T);flash.position.set(0,.035,length+.005);
+      flash.userData.light=light;flash.userData.baseScale=1;
       root.add(flash);root.userData.muzzleFlash=flash;
     }
     root.traverse(o=>{if(o.isMesh)o.castShadow=true;});
@@ -218,14 +214,16 @@ export function createGroupVisuals(T,scene,assets,referenceRoot=null,referenceCl
     if(kind==='bat') {cylinder(wood,0,0,.28,.045,.085,.62);cylinder(metal,0,0,-.06,.04,.04,.13);}
     if(kind==='knife') {box(wood,0,0,.01,.045,.05,.14);part(new T.ConeGeometry(.052,.24,4),blade,0,0,.19);}
     if(['pistol','rifle','shotgun'].includes(kind)) {
-      const flash=new T.Group();flash.position.set(0,.03,kind==='pistol' ? .29 : .52);flash.visible=false;
-      const glow=new T.MeshBasicMaterial({color:0xffb638,toneMapped:false});
-      const core=new T.Mesh(new T.OctahedronGeometry(.11),glow);core.scale.set(.75,.75,1.6);flash.add(core);
-      const flame=new T.Mesh(new T.ConeGeometry(.07,.28,6),glow);flame.rotation.x=Math.PI/2;flame.position.z=.12;flash.add(flame);
+      const {root:flash,light}=createMuzzleFlash(T);
+      flash.position.set(0,.03,kind==='pistol' ? .29 : .52);flash.userData.light=light;
       root.add(flash);root.userData.muzzleFlash=flash;
     }
     root.position.set(0,0,0);
     root.scale.setScalar(kind==='pistol'||kind==='bat'||kind==='knife' ? .72 : kind==='axe' ? .95 : .9);
+    if(root.userData.muzzleFlash) {
+      const flash=root.userData.muzzleFlash;flash.userData.baseScale=1/root.scale.x;
+      flash.scale.setScalar(flash.userData.baseScale);
+    }
     return root;
   }
   let current=null,actors=[],rosterKey='';
@@ -302,7 +300,14 @@ export function createGroupVisuals(T,scene,assets,referenceRoot=null,referenceCl
         ? -(m.dodgeX*Math.cos(m.yaw)-m.dodgeZ*Math.sin(m.yaw))*.24 : 0;
       a.root.rotation.set(car?0:fall*1.48,car?car.yaw:m.yaw,entering?-(m.boardingSide||1)*entering*.28:dodgeLean,'YXZ');
       a.speech.visible=m.alive && m.speechUntil>game.elapsed;
-      if(a.weapon.userData.muzzleFlash) a.weapon.userData.muzzleFlash.visible=(m.muzzleFlashUntil||0)>game.elapsed;
+      const flash=a.weapon.userData.muzzleFlash;
+      if(flash) {
+        const duration=m.weapon==='shotgun'?.12:.075;
+        const strength=T.MathUtils.clamp(((m.muzzleFlashUntil||0)-game.elapsed)/duration,0,1);
+        const shotgunScale=m.weapon==='shotgun'?1.7:1;
+        flash.visible=strength>0;flash.scale.setScalar((flash.userData.baseScale||1)*shotgunScale*(.55+.45*strength));
+        if(flash.userData.light)flash.userData.light.intensity=45*strength;
+      }
       const next=m.alive?(moving?a.jog:a.idle):null;
       if(next!==a.action) {
         if(a.action) a.action.fadeOut(.12);

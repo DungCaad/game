@@ -40,7 +40,11 @@ export class GameRoom {
     const usedSeats=new Set(active.map(player=>player.seat).filter(seat=>Number.isInteger(seat)&&seat>=0&&seat<MAX_PLAYERS));
     let seat=0;while(usedSeats.has(seat)&&seat<MAX_PLAYERS)seat++;
     const angle=(seat%MAX_PLAYERS)*Math.PI*2/MAX_PLAYERS;
-    const spawn={x:Math.cos(angle)*2.4,z:Math.sin(angle)*2.4};
+    // Late joiners must arrive beside the host's current position, not at the
+    // original map center, so everyone can see each other after roaming away.
+    const host=active.find(player=>player.id===hostId);
+    const baseX=host?.x||0,baseZ=host?.z||0,radius=2.8,wrap=n=>((n+120)%240+240)%240-120;
+    const spawn={x:wrap(baseX+Math.cos(angle)*radius),z:wrap(baseZ+Math.sin(angle)*radius)};
 
     this.state.acceptWebSocket(server);
     const player = { id, name, x: spawn.x, z: spawn.z, seat, yaw: 0, moving: false, dead: false, item: 0, shot: 0, aimX: 0, aimZ: 1, firing: false, updated: Date.now() };

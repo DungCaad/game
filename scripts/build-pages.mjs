@@ -18,7 +18,7 @@ for(const file of [
   'index.html','style.css','icon.svg','manifest.webmanifest','game3d.js','simulation.js','navigation.js','wildlife.js',
   'chainsaw.mjs','deer-visuals.mjs','directional-steps.mjs','equipment.mjs','flame-asset.mjs',
   'game-audio.mjs','ground-texture.mjs','houses.mjs','raider-camps.mjs','roads.mjs',
-  'rob-visuals.mjs','sandbags.mjs','survivor-model.mjs','survival-resources.mjs',
+  'muzzle-flash.mjs','rob-visuals.mjs','sandbags.mjs','survivor-model.mjs','survival-resources.mjs',
   'town-map.mjs','town.mjs','vehicle-effects.mjs','zombie-rig.mjs'
 ]) await copy(file);
 

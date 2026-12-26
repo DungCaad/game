@@ -15,6 +15,7 @@ import { createBanditBases, BANDIT_BASES } from './raider-camps.mjs';
 import { createFlameFactory } from './flame-asset.mjs';
 import { createSandbags } from './sandbags.mjs';
 import { GameAudio } from './game-audio.mjs';
+import { createMuzzleFlash } from './muzzle-flash.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -111,15 +112,8 @@ scene.add(ground);
 const glow = new THREE.MeshStandardMaterial({color:0xb9ee79,emissive:0x699c3f,emissiveIntensity:1.8});
 const raiderTracer=new THREE.MeshBasicMaterial({color:0xffa23b,toneMapped:false});
 const vehicleEffects=[];
-const muzzleFlash=new THREE.Group();
-const flashMaterial=new THREE.MeshBasicMaterial({color:0xffbc55,transparent:true,opacity:.9,
-  blending:THREE.AdditiveBlending,depthWrite:false});
-const flashCore=new THREE.Mesh(new THREE.OctahedronGeometry(1),flashMaterial);
-flashCore.scale.set(.085,.085,.23);flashCore.position.z=.12;muzzleFlash.add(flashCore);
-const flashSpike=new THREE.Mesh(new THREE.ConeGeometry(.065,.42,5),flashMaterial);
-flashSpike.rotation.x=Math.PI/2;flashSpike.position.z=.21;muzzleFlash.add(flashSpike);
-const flashLight=new THREE.PointLight(0xffa344,0,5,2);
-muzzleFlash.add(flashLight);muzzleFlash.visible=false;scene.add(muzzleFlash);
+const {root:muzzleFlash,light:flashLight}=createMuzzleFlash(THREE);
+scene.add(muzzleFlash);
 const carSparks=new THREE.Group(),sparkMaterial=new THREE.MeshBasicMaterial({color:0xffb65a});
 const sparkShape=new THREE.OctahedronGeometry(1);
 for(let i=0;i<9;i++) carSparks.add(new THREE.Mesh(sparkShape,sparkMaterial));
@@ -304,6 +298,7 @@ async function load() {
 
 let game, player, mode = 'intro', hero, heroMixer, heroAction, directionalSteps;
 const remotePlayers=new Map();
+const pendingRemoteStates=new Map();
 let multiplayerSocket=null,multiplayerId=null,roomHostId=null,pvpEnabled=false,networkTick=0,roomCode='',networkShotSeq=0;
 const networkProjectileQueue=[],networkEnemyHitQueue=[],networkNpcDamageQueue=[],networkPlayerHitQueue=[];
 const MULTIPLAYER_ENDPOINT='https://outpost-09-rooms.0116476089dung.workers.dev';
@@ -360,6 +355,7 @@ function createRemotePlayer(state) {
   ctx.font='bold 26px Segoe UI, Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#d9eead';ctx.fillText(state.name||'Người chơi',128,33,230);
   const label=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(nameCanvas),transparent:true,depthTest:false}));
   label.position.y=2.45;label.scale.set(1.35,.34,1);model.add(label);
+  model.position.set(state.x,0,state.z);model.visible=true;
   scene.add(model);
   const remote={id:state.id,model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,
     moving:false,firing:!!state.firing,item:state.item||0,dead:false,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1,consume:state.consume||null};
@@ -368,7 +364,22 @@ function createRemotePlayer(state) {
 }
 function applyRemoteState(state) {
   if(!state || state.id===multiplayerId || !Number.isFinite(state.x) || !Number.isFinite(state.z)) return;
-  const remote=remotePlayers.get(state.id)||createRemotePlayer(state);
+  let remote=remotePlayers.get(state.id);
+  if(!remote) {
+    // A room packet can arrive while the local GLB load is still completing.
+    // Keep the newest state and build the avatar on the next render tick.
+    pendingRemoteStates.set(state.id,state);
+    if(!survivorTemplate)return;
+    try {
+      remote=createRemotePlayer(state);
+      pendingRemoteStates.delete(state.id);
+    } catch(error) {
+      console.error('Không tạo được nhân vật người chơi từ xa',state.id,error);
+      return;
+    }
+  }
+  if(remote.model.parent!==scene)scene.add(remote.model);
+  remote.model.visible=true;
   if(remote.lastShot!==undefined && state.shot!==remote.lastShot && pvpEnabled) applyPvpHit(remote,state);
   remote.lastShot=state.shot;remote.aimX=state.aimX||remote.aimX;remote.aimZ=state.aimZ||remote.aimZ;
   remote.name=state.name;remote.targetX=state.x;remote.targetZ=state.z;remote.targetYaw=state.yaw||0;
@@ -433,6 +444,7 @@ function refreshRoomSettingsControls() {
   $('settings-host-note').textContent=!isHost?'Chỉ chủ phòng mới đổi được chế độ bắn nhau.':mode!=='paused'?'Tạm dừng trận để chỉnh cài đặt phòng.':'Bạn là chủ phòng. Cài đặt được áp dụng cho tất cả người chơi.';
 }
 function removeRemotePlayer(id) {
+  pendingRemoteStates.delete(id);
   const remote=remotePlayers.get(id);if(!remote)return;
   scene.remove(remote.model);remote.mixer.stopAllAction();remotePlayers.delete(id);
 }
@@ -619,6 +631,9 @@ function animateClip(mixer, clips, match) {
 }
 function syncModels(dt) {
   if (!hero) return;
+  if(survivorTemplate&&pendingRemoteStates.size) {
+    for(const state of pendingRemoteStates.values())applyRemoteState(state);
+  }
   deerVisuals?.update(game,OutpostGame.delta,dt);
   groupVisuals?.update(game,OutpostGame.delta,OutpostGame.wallCorrection,dt);
   houses?.updateDoors(game.doors);
