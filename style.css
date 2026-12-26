@@ -68,8 +68,6 @@ h1 em{font-style:normal;color:#e43129}
 .online-controls input{width:100px;text-transform:uppercase;letter-spacing:1.5px}
 .online-controls div button{background:var(--accent);color:white;border-color:var(--accent)}
 .online-controls small{min-height:13px;color:#b8cf9b;font-size:9px;letter-spacing:.1px}
-.pause-room-settings{margin-top:10px;border:1px solid #40534b;border-radius:6px;background:#263b32;color:#e1ebdf;padding:9px 12px;font-weight:700}
-.pause-room-settings:hover{border-color:#9bc666;background:#36502c}
 #room-badge{position:absolute;z-index:4;top:14px;right:18px;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:8px 10px;border:1px solid #40534b;border-radius:8px;background:#14211ee8;color:#dce9df;font-size:10px;letter-spacing:.6px}
 #room-badge .room-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap}
 #room-badge strong{color:var(--accent);font-size:13px;letter-spacing:1.4px}
@@ -81,6 +79,17 @@ h1 em{font-style:normal;color:#e43129}
 #room-badge button.pvp-on{border-color:#9bc666;background:#36502c;color:#dcffb1}
 #room-badge button:disabled{opacity:.78;cursor:default}
 #room-count{color:#99aa9e}
+.shell.in-game #room-badge:not(.paused){width:auto;padding:0;border:0;background:transparent}
+#room-badge:not(.paused) .room-heading,#room-badge:not(.paused) #copy-room,#room-badge:not(.paused) #pvp-toggle{display:none}
+#room-badge:not(.paused) .room-actions{display:block}
+#room-badge:not(.paused) #room-settings{width:46px;height:42px;padding:5px;background:#14211ec9}
+.room-settings-label{display:none}
+#room-badge.paused{top:13%;left:44%;right:auto;width:min(370px,32vw);padding:10px 12px;background:#14211edb;backdrop-filter:blur(5px)}
+#room-badge.paused .room-actions{display:grid;grid-template-columns:1fr;gap:12px;width:auto;margin:0}
+#room-badge.paused .room-actions button{min-height:58px;padding:12px 16px;text-align:left;font-size:13px;overflow-wrap:normal}
+#room-badge.paused #room-settings{display:flex;align-items:center;justify-content:flex-start;gap:12px}
+#room-badge.paused #room-settings svg{width:20px;height:20px}
+#room-badge.paused .room-settings-label{display:inline}
 .game-hud{position:absolute;bottom:18px;left:24px;z-index:2;display:flex;gap:8px;pointer-events:none}
 .hud-box{background:#142023e8;border:1px solid #344849;border-radius:6px;padding:9px 12px;min-width:82px}
 .hud-box strong{font-size:18px;letter-spacing:0;display:block;margin:3px 0;font-variant-numeric:tabular-nums}
@@ -237,6 +246,9 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);left:8px;right:auto}
   #map-toggle{top:calc(var(--phone-map-top) + min(33vh,72vw) + 39px);left:8px;right:auto;bottom:auto;font-size:10px;opacity:.72}
   #room-badge{top:calc(var(--phone-map-top) + var(--phone-map-size) + 66px);right:auto;left:8px;width:var(--phone-map-size);gap:5px;padding:6px}
+  #room-badge:not(.paused){z-index:9;width:auto;padding:0;border:0;background:transparent}
+  #room-badge:not(.paused) .room-actions{display:block;width:auto;margin:0}
+  #room-badge:not(.paused) #room-settings{min-width:46px;min-height:42px;padding:5px}
   #room-badge .room-heading{font-size:8px;letter-spacing:.4px}
   #room-badge .room-heading strong{font-size:10px;letter-spacing:.8px}
   #room-badge .room-heading #room-count{display:inline;color:#99aa9e;font-size:8px}
@@ -248,4 +260,8 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #car-status{top:calc(55px + max(100px,calc(33vh - 52px)) + 8px);right:10px;left:auto;bottom:auto;width:160px}
   #hotbar::before{display:none}
   #hotbar button .slot-count{top:1px;right:2px;padding:0 2px;font-size:7px}
+  #room-badge.paused{top:13%;left:44%;right:auto;width:min(370px,52vw);padding:8px;transform:none}
+  #room-badge.paused .room-actions{grid-template-columns:1fr;gap:9px;width:auto;margin:0}
+  #room-badge.paused .room-actions button{min-height:50px;padding:9px 12px;font-size:12px;text-align:left}
 }
+@media (pointer:coarse) and (max-width:700px) and (orientation:portrait){#room-badge.paused{top:24%;left:auto;right:8px;width:min(240px,56vw)}}

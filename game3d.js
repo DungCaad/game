@@ -1100,7 +1100,7 @@ function setMode(next) {
   $('hotbar').hidden=!active;
   $('touch-controls').hidden=!active;
   $('pause').disabled = !active;
-  $('pause-room-settings').hidden=mode!=='paused'||!multiplayerSocket;
+  $('room-badge').classList.toggle('paused',mode==='paused');
   refreshRoomSettingsControls();
   if (mode === 'paused') {
     $('intro-title').innerHTML = 'Tạm<br><em>dừng.</em>';
@@ -1160,7 +1160,6 @@ function openRoomSettings() {
   $('settings-room-code').textContent=roomCode;
   $('room-settings-dialog').showModal();
 }
-$('pause-room-settings').addEventListener('click',openRoomSettings);
 function sendPvpSetting() {
   if(!multiplayerSocket || multiplayerId!==roomHostId || mode!=='paused') return;
   multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
