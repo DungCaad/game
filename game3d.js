@@ -228,23 +228,50 @@ function createCarVisual(id) {
   scene.add(object);return {object,paint,shade:-1};
 }
 let loaded = false;
+let deferredVisualsStarted=false;
+function loadBackgroundAsset(path) {
+  return loader.loadAsync(new URL(path,import.meta.url).href)
+    .catch(error=>{console.warn('Không tải được mô hình nền '+path,error);return null;});
+}
+function loadDeferredVisuals() {
+  if(!loaded || deferredVisualsStarted) return;
+  deferredVisualsStarted=true;
+  setTimeout(async()=>{
+    const explosion=await loadBackgroundAsset('car/explosion.glb');
+    if(explosion) {
+      explosionAsset=explosion;
+      vehicleEffects.forEach(effect=>effect.setExplosionModel(explosion));
+    }
+    const deer=await loadBackgroundAsset('npc/deer.glb');
+    if(deer) deerVisuals=createDeerVisuals(THREE,scene,deer);
+    const raider=await loadBackgroundAsset('rob/rob.glb?v=2');
+    if(raider) groupVisuals=createGroupVisuals(THREE,scene,[raider],survivorTemplate,survivorClips,shotgunAsset,equipmentPack);
+    const baseAssets=await Promise.all(['tent','chest','lighthouse','barrier'].map(name=>
+      loadBackgroundAsset('map/'+name+'.glb')));
+    if(baseAssets.every(Boolean)) banditBases?.setAssets({tent:baseAssets[0],chest:baseAssets[1],
+      lighthouse:baseAssets[2],barrier:baseAssets[3]});
+  },1800);
+}
 async function load() {
   try {
     const paths = ['main/main.glb','zombie/zombie_1.glb','zombie/zombie_2.glb','car/old_rusty_car.glb','weapons/weapons.glb','map/home_1.glb','weapons/simple_old_shotgun.glb','map/sandbag.glb','car/explosion.glb',
       'map/store_shop.glb','map/fence.glb','map/electrical__box.glb','map/security_room__parking.glb','map/source_engine_street_objects.glb',
       'map/tree.glb','map/camp_fire.glb','npc/deer.glb','weapons/flame.glb'];
-    let count = 0;
-    const assets = await Promise.all(paths.map(async path => {
+    const deferred=new Set([8,16]);
+    let count=0;
+    const assets=new Array(paths.length);
+    await Promise.all(paths.map(async (path,index) => {
+      if(deferred.has(index)) return;
       const asset = await loader.loadAsync(new URL(path,import.meta.url).href);
-      $('connection').textContent = 'Đã tải ' + (++count) + ' / ' + paths.length + ' mô hình';
-      return asset;
+      assets[index]=asset;
+      $('connection').textContent = 'Đã tải ' + (++count) + ' / ' + (paths.length-deferred.size) + ' mô hình chính';
     }));
     const survivor=createSurvivorModel(assets[0]);
     survivorTemplate=survivor.root; survivorClips=survivor.clips;
     zombieTemplates = [createZombieRig(assets[1],1.65), normalized(assets[2],1.7)];
     zombieClips = [assets[1].animations, assets[2].animations];
     zombieTemplates.forEach(m => shadows(m, true, true));
-    carTemplate=prepareCar(assets[3]);explosionAsset=assets[8];
+    carTemplate=prepareCar(assets[3]);
     houses=prepareHouses(THREE,assets[5],scene,{layout:TOWN_HOUSE_LAYOUT});
     storeBuilding=prepareHouses(THREE,assets[9],scene,{
       layout:[[25,-12,0,1.05,'store']],regionNames:['Object_10']});
@@ -255,7 +282,6 @@ async function load() {
       shapes:[...houses.mapShapes,...storeBuilding.mapShapes,...townProps.mapShapes,...banditBases.mapShapes],
       roads:TOWN_ROADS,props:townProps.streetProps,flameFactory
     });
-    deerVisuals=createDeerVisuals(THREE,scene,assets[16]);
     equipmentPack=assets[4];
     shotgunAsset=assets[6];
     sandbagVisuals=createSandbags(THREE,scene,assets[7]);
@@ -263,14 +289,7 @@ async function load() {
     createGame();
     $('start').disabled = false; $('start').textContent = 'Bắt đầu nhiệm vụ →';
     $('create-room').disabled=false;$('join-room').disabled=false;
-    $('connection').textContent = 'Khu sinh tồn đã sẵn sàng';
-    // Character scenery loads in the background so the game can start immediately.
-    loader.loadAsync(new URL('rob/rob.glb?v=2',import.meta.url).href)
-      .then(model=>{groupVisuals=createGroupVisuals(THREE,scene,[model],survivorTemplate,survivorClips,shotgunAsset,equipmentPack);})
-      .catch(error=>console.warn('Không tải được mô hình nhóm nhân vật',error));
-    Promise.all(['tent','chest','lighthouse','barrier'].map(name=>loader.loadAsync(new URL('map/'+name+'.glb',import.meta.url).href)))
-      .then(([tent,chest,lighthouse,barrier])=>banditBases?.setAssets({tent,chest,lighthouse,barrier}))
-      .catch(error=>console.warn('Không tải đủ mô hình căn cứ cướp',error));
+    $('connection').textContent = 'Khu sinh tồn đã sẵn sàng · Phần hình ảnh phụ tải sau';
   } catch (error) {
     console.error(error);
     $('connection').textContent = 'Không tải được mô hình. Kiểm tra các tệp GLB rồi tải lại trang.';
@@ -512,7 +531,8 @@ function createGame() {
   if(!vehicleVisuals.length) for(const car of game.cars) {
     vehicleVisuals.push(createCarVisual(car.id));
     const effect=createVehicleEffects(THREE,scene,{poolSize:64});
-    effect.setExplosionModel(explosionAsset);vehicleEffects.push(effect);
+    if(explosionAsset) effect.setExplosionModel(explosionAsset);
+    vehicleEffects.push(effect);
   }
   vehicle=vehicleVisuals[game.car.id].object;
   aimBlend=0;flashLeft=0;lastFlash=0;shotgunKick=0;muzzleFlash.visible=false;
@@ -1061,14 +1081,17 @@ $('start').addEventListener('click', () => {
   if (!loaded) { location.reload(); return; }
   if (mode === 'paused') { setMode('playing'); return; }
   if (mode === 'ended') createGame();
+  loadDeferredVisuals();
   setMode('playing');
 });
 $('create-room').addEventListener('click',()=>{
+  loadDeferredVisuals();
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';
   for(let i=0;i<4;i++)code+=chars[Math.floor(Math.random()*chars.length)];
   $('room-code').value=code;connectRoom(code);
 });
 $('join-room').addEventListener('click',()=>{
+  loadDeferredVisuals();
   const code=$('room-code').value.trim().toUpperCase();
   if(!/^[A-Z0-9]{4,6}$/.test(code)){$('online-status').textContent='Nhập mã phòng gồm 4–6 chữ hoặc số.';return;}
   connectRoom(code);
