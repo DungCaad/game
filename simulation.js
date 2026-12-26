@@ -1286,7 +1286,7 @@ class Game {
     const item=input.item==='shovel' && !this.hasShovel ? 'hands' : input.item||'gun';
     if(input.firing && item==='shotgun' && this.toolDurability.shotgun>0 && !this.driving && !this.looting && !this.repairing &&
       !this.shotgunReload && !this.shotgunCooldown && this.shotgunAmmo>0) {
-      this.shotgunAmmo--;this.shotgunCooldown=.85;
+      this.shotgunAmmo--;this.shotgunCooldown=1.25;
       this.wearTool('shotgun');
       const m=input.muzzle,x=m?wrap(m.x):p.x,y=m?m.y:p.y+1.1,z=m?wrap(m.z):p.z;
       const angle=Math.atan2(p.aimX,p.aimZ);
