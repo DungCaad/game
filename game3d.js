@@ -7,7 +7,7 @@ import { makeGroundTexture } from './ground-texture.mjs';
 import { createVehicleEffects } from './vehicle-effects.mjs';
 import { prepareHouses, TOWN_HOUSE_LAYOUT } from './houses.mjs';
 import { createTownProps, TOWN_ROADS } from './town.mjs';
-import { drawTownMap } from './town-map.mjs';
+import { drawTownMap } from './town-map.mjs?v=room-teammate-anim-1';
 import { createSurvivalResources } from './survival-resources.mjs';
 import { createDeerVisuals } from './deer-visuals.mjs';
 import { createGroupVisuals } from './rob-visuals.mjs';
@@ -359,7 +359,7 @@ function createRemotePlayer(state) {
   scene.add(model);
   const remote={id:state.id,model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,
     moving:false,firing:!!state.firing,item:state.item||0,dead:false,hp:state.hp??100,hitReact:0,deathAge:null,
-    deathYaw:state.yaw||0,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1,consume:state.consume||null,melee:null};
+    deathYaw:state.yaw||0,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1,consume:state.consume||null,melee:null,animation:null};
   remote.action=animateClip(mixer,survivorClips,'idle');if(remote.action) remote.action.play();
   remotePlayers.set(state.id,remote);return remote;
 }
@@ -396,9 +396,11 @@ function applyRemoteState(state) {
   if(remote.lastShot!==undefined && state.shot!==remote.lastShot && pvpEnabled) applyPvpHit(remote,state);
   remote.lastShot=state.shot;remote.aimX=state.aimX||remote.aimX;remote.aimZ=state.aimZ||remote.aimZ;
   remote.name=state.name;remote.targetX=state.x;remote.targetZ=state.z;remote.targetYaw=state.yaw||0;
-  remote.moving=!!state.moving;remote.firing=!!state.firing;remote.dead=!!state.dead||nextHp<=0;remote.hp=nextHp;
+  remote.moving=!!state.moving;remote.moveX=state.moveX||0;remote.moveZ=state.moveZ||0;
+  remote.firing=!!state.firing;remote.dead=!!state.dead||nextHp<=0;remote.hp=nextHp;
   remote.melee=state.melee&&['hands','pickaxe','shovel','light','axe'].includes(state.melee.item)?state.melee:null;
   remote.consume=state.consume && ['eat','drink'].includes(state.consume.kind)?state.consume:null;
+  remote.animation=state.animation&&typeof state.animation==='object'?state.animation:null;
   remote.vehicle=state.vehicle||null;
   remote.equipment.setConsumable(remote.consume?.kind||null);
   remote.hp=Number.isFinite(state.hp)?state.hp:(remote.dead?0:100);remote.driving=!!state.driving;
@@ -576,13 +578,32 @@ function syncRoomState(dt) {
   if(!multiplayerSocket || multiplayerSocket.readyState!==WebSocket.OPEN || !game || !player || !['playing','dying','ended'].includes(mode))return;
   networkTick+=dt;
   if(networkTick<.08)return;networkTick=0;
+  const animation=(()=>{
+    const aimX=player.aimX,aimZ=player.aimZ;
+    if(game.healing)return {kind:'heal',elapsed:game.healing.elapsed,duration:game.healing.duration,aimX,aimZ};
+    if(game.cooking)return {kind:'cook',elapsed:game.cooking.elapsed,duration:game.cooking.duration,aimX,aimZ};
+    if(game.crafting)return {kind:'craft',elapsed:game.crafting.elapsed,duration:game.crafting.duration,aimX,aimZ};
+    if(game.digging)return {kind:'dig',progress:game.digging.elapsed/game.digging.duration,aimX:game.digging.aimX,aimZ:game.digging.aimZ};
+    if(game.repairing)return {kind:'repair',elapsed:game.repairing.elapsed,duration:game.repairing.duration,reach:repairReach,aimX:repairDirX,aimZ:repairDirZ};
+    if(game.looting)return {kind:'loot',elapsed:game.looting.elapsed,duration:game.looting.duration,reach:lootReach,aimX:lootDirX,aimZ:lootDirZ};
+    if(game.carriedBag)return {kind:'carry',aimX,aimZ};
+    if(game.sawReload>0)return {kind:'reload',progress:1-game.sawReload/1.8,aimX,aimZ};
+    if(game.shotgunReload>0)return {kind:'reload',progress:1-game.shotgunReload/2.4,aimX,aimZ};
+    if(game.akReload>0)return {kind:'reload',progress:1-game.akReload/2.1,aimX,aimZ};
+    if(game.sniperReload>0)return {kind:'reload',progress:1-game.sniperReload/2.8,aimX,aimZ};
+    if(game.reload>0)return {kind:'reload',progress:1-game.reload/1.4,aimX,aimZ};
+    if(game.sawRunning)return {kind:'saw',aimX,aimZ};
+    if(game.input.firing && !game.driving)return {kind:'aim',aimX,aimZ};
+    return null;
+  })();
   multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:game.driving?game.car.yaw:hero?.rotation.y||0,
-    moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,dead:player.hp<=0,item:selected,
+    moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,moveX:game.input.x,moveZ:game.input.z,dead:player.hp<=0,item:selected,
     shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing,hp:player.hp,driving:!!game.driving,
     vehicle:game.driving?{id:game.car.id,x:game.car.x,z:game.car.z,yaw:game.car.yaw,hp:game.car.hp,fuel:game.car.fuel,
       exploded:game.car.exploded}:null,
     melee:game.melee?{item:game.melee.item,age:game.melee.age,duration:game.melee.duration,side:game.melee.side,
       aimX:game.melee.aimX,aimZ:game.melee.aimZ,hit:game.melee.hit}:null,
+    animation,
     consume:consumeAnimation?{kind:consumeKind,elapsed:consumeAnimation.elapsed,duration:consumeAnimation.duration}:null}}));
   for(const shot of networkProjectileQueue.splice(0)) {
     multiplayerSocket.send(JSON.stringify({type:'projectile',id:shot.id,ownerId:multiplayerId,item:shot.item,
@@ -775,7 +796,10 @@ function syncModels(dt) {
     remote.model.rotation.set(-recoil,remote.yaw,0,'YXZ');
     const clip=animateClip(remote.mixer,survivorClips,remote.moving?'jog':'idle');
     if(clip && clip!==remote.action){remote.action?.fadeOut(.16);clip.reset().fadeIn(.16).play();remote.action=clip;}
-    if(clip && remote.moving)clip.timeScale=1;
+    if(clip && remote.moving) {
+      const forward=remote.moveX*Math.sin(remote.yaw)+remote.moveZ*Math.cos(remote.yaw);
+      clip.timeScale=forward<-.35?-1.25:1;
+    }
     remote.mixer.update(dt);
     remote.equipment.restorePose();remote.equipment.poseGrip();
     if(remote.consume) {
@@ -783,9 +807,21 @@ function syncModels(dt) {
       remote.equipment.poseConsume(remote.aimX,remote.aimZ,1,remote.consume.elapsed,remote.consume.kind);
     } else {
       remote.equipment.setStowed(false);
-      if(remote.melee)remote.equipment.poseStrike(remote.melee);
-      else if(remote.firing && (remote.item===1||remote.item===6)) {
-        if(remote.item===6)remote.equipment.poseShotgun(remote.aimX,remote.aimZ,1);
+      const activity=remote.animation;
+      if(activity?.kind==='carry') {remote.equipment.poseBag(remote.aimX,remote.aimZ);}
+      else if(activity?.kind==='heal') {
+        remote.equipment.setStowed(true);remote.equipment.poseHeal(activity.aimX,activity.aimZ,1,activity.elapsed);
+      } else if(['cook','craft','loot'].includes(activity?.kind)) {
+        remote.equipment.setStowed(true);remote.equipment.poseLoot(activity.aimX,activity.aimZ,1,activity.elapsed,activity.reach||.85);
+      } else if(activity?.kind==='repair') {
+        remote.equipment.setStowed(true);remote.equipment.poseRepair(activity.aimX,activity.aimZ,1,activity.elapsed,activity.reach||.7);
+      } else if(activity?.kind==='dig') {
+        remote.equipment.poseCarry(activity.aimX,activity.aimZ);remote.equipment.poseDig(activity.aimX,activity.aimZ,activity.progress,1);
+      } else if(activity?.kind==='reload')remote.equipment.poseReload(activity.aimX,activity.aimZ,activity.progress);
+      else if(activity?.kind==='saw')remote.equipment.poseSaw(activity.aimX,activity.aimZ,1,true,game.elapsed);
+      else if(remote.melee)remote.equipment.poseStrike(remote.melee);
+      else if(remote.firing && [1,6,8,9].includes(remote.item)) {
+        if([6,8,9].includes(remote.item))remote.equipment.poseShotgun(remote.aimX,remote.aimZ,1);
         else remote.equipment.poseAim(remote.aimX,remote.aimZ,1);
       }
     }
@@ -1445,7 +1481,9 @@ function renderTownMap(canvas,overview) {
     center:overview?{x:0,z:0}:player,scale:overview?(canvas.width-16)/240:canvas.width/76,
     shapes:[...(houses?.mapShapes||[]),...(storeBuilding?.mapShapes||[]),...(townProps?.mapShapes||[]),...(banditBases?.mapShapes||[])],
     roads:TOWN_ROADS,cars:game.cars,enemies:game.enemies,
-    player:{x:player.x,z:player.z,aimYaw:game.driving?game.car.yaw:(hero?.rotation.y??Math.atan2(player.aimX,player.aimZ))},
+    player:{id:multiplayerId,x:player.x,z:player.z,aimYaw:game.driving?game.car.yaw:(hero?.rotation.y??Math.atan2(player.aimX,player.aimZ))},
+    players:[...remotePlayers.values()].map(remote=>({id:remote.id,x:remote.targetX??remote.x,z:remote.targetZ??remote.z,
+      yaw:remote.targetYaw??remote.yaw,dead:remote.dead})),
     delta:OutpostGame.delta,overview
   });
 }

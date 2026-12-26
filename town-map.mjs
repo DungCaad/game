@@ -32,7 +32,7 @@ function symbol(ctx,kind,x,y,r,color) {
   }
   ctx.restore();
 }
-export function drawTownMap(ctx,{width,height,center,scale,shapes,roads,cars,player,enemies=[],delta,worldSize=240,overview=false}) {
+export function drawTownMap(ctx,{width,height,center,scale,shapes,roads,cars,player,players=[],enemies=[],delta,worldSize=240,overview=false}) {
   const px=x=>width/2+delta(x,center.x)*scale;
   const pz=z=>height/2+delta(z,center.z)*scale;
   const period=worldSize*scale;
@@ -107,6 +107,19 @@ export function drawTownMap(ctx,{width,height,center,scale,shapes,roads,cars,pla
     ctx.fillStyle=car.hp>0?'#65e5ef':'#97776b';ctx.strokeStyle='#102b2a';ctx.lineWidth=1;
     const s=overview?1.1:1;
     ctx.fillRect(-2.8*s,-4.5*s,5.6*s,9*s);ctx.strokeRect(-2.8*s,-4.5*s,5.6*s,9*s);ctx.restore();
+  }
+  // Teammates are shown on every map at their replicated world positions.
+  // Use a distinct blue marker and a small heading arrow so it stays readable
+  // beside the local player's pale green marker.
+  for(const teammate of players) {
+    if(!teammate || teammate.id===player.id)continue;
+    const x=px(teammate.x),z=pz(teammate.z);if(x<0||z<0||x>width||z>height)continue;
+    ctx.save();ctx.translate(x,z);ctx.rotate(Math.PI-(teammate.yaw||0));
+    const r=overview?4.2:3.8;
+    ctx.fillStyle=teammate.dead?'#83949a':'#6de5e6';ctx.strokeStyle='#102724';ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.arc(0,0,r+1.6,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,-r-3);ctx.lineTo(r*.72,r*.65);ctx.lineTo(0,r*.25);ctx.lineTo(-r*.72,r*.65);ctx.closePath();
+    ctx.fillStyle=teammate.dead?'#b2b9b6':'#d4ffff';ctx.fill();ctx.stroke();ctx.restore();
   }
   const x=px(player.x),z=pz(player.z);
   ctx.save();ctx.translate(x,z);ctx.rotate(Math.PI-player.aimYaw);

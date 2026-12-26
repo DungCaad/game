@@ -155,6 +155,7 @@ export class GameRoom {
       seat: prev.seat,
       yaw: safeNumber(packet.player.yaw, prev.yaw),
       moving: packet.player.moving === true,
+      moveX:safeNumber(packet.player.moveX,0),moveZ:safeNumber(packet.player.moveZ,0),
       dead: packet.player.dead === true,
       item: Math.max(0, Math.min(9, Math.round(safeNumber(packet.player.item, prev.item)))),
       shot: Math.max(0, Math.round(safeNumber(packet.player.shot,prev.shot))),
@@ -172,6 +173,12 @@ export class GameRoom {
         duration:Math.max(.1,Math.min(1,safeNumber(packet.player.melee.duration,.5))),
         side:safeNumber(packet.player.melee.side,1)<0?-1:1,aimX:safeNumber(packet.player.melee.aimX,0),
         aimZ:safeNumber(packet.player.melee.aimZ,1),hit:packet.player.melee.hit===true}:null,
+      animation:packet.player.animation&&['heal','cook','craft','dig','repair','loot','carry','reload','saw','aim'].includes(packet.player.animation.kind)?{
+        kind:packet.player.animation.kind,elapsed:Math.max(0,Math.min(10,safeNumber(packet.player.animation.elapsed,0))),
+        duration:Math.max(.1,Math.min(10,safeNumber(packet.player.animation.duration,1))),
+        progress:Math.max(0,Math.min(1,safeNumber(packet.player.animation.progress,0))),
+        reach:Math.max(0,Math.min(3,safeNumber(packet.player.animation.reach,.85))),
+        aimX:safeNumber(packet.player.animation.aimX,0),aimZ:safeNumber(packet.player.animation.aimZ,1)}:null,
       hp: Math.max(0,Math.min(100,safeNumber(packet.player.hp,prev.hp??100))),
       driving: packet.player.driving===true,
       consume:packet.player.consume&&['eat','drink'].includes(packet.player.consume.kind)?{
