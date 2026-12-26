@@ -211,6 +211,8 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 #map-toggle{position:absolute;right:20px;bottom:216px;z-index:3;padding:4px 8px;border:1px solid #4a6055;border-radius:5px;background:#172724;color:#dce9df;font-size:11px}
 #mobile-game-stats{display:none;position:absolute;z-index:4;align-items:center;gap:4px;color:#fff4d2;font-variant-numeric:tabular-nums}
 #mobile-game-stats span{display:flex;align-items:center;gap:5px;min-width:66px;padding:5px 7px;border:1px solid #8a754c;border-radius:4px;background:#55492fcc;box-shadow:0 1px 4px #0c1511a8}
+#mobile-game-stats button{display:grid;place-items:center;min-width:66px;min-height:0;height:auto;padding:5px 7px;border:1px solid #8a754c;border-radius:4px;background:#55492fcc;color:#fff1ca;box-shadow:0 1px 4px #0c1511a8}
+#mobile-game-stats button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #mobile-game-stats i{font-style:normal;font-size:16px;line-height:1;color:#fff1ca}
 #mobile-game-stats strong{font-size:14px;letter-spacing:.2px}
 #town-map{border:1px solid #486053;border-radius:12px;background:#182625;color:#e1ebdf;padding:16px;max-width:94vw;max-height:94vh;overflow:auto}
@@ -245,11 +247,9 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #vehicle-prompt:active{background:#29402e;transform:translateX(-50%) scale(.97)}
   #radar{top:var(--phone-map-top);left:8px;right:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
   #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);left:8px;right:auto}
+  #room-badge:not(.paused){display:none}
   #map-toggle{top:calc(var(--phone-map-top) + min(33vh,72vw) + 39px);left:8px;right:auto;bottom:auto;font-size:10px;opacity:.72}
   #room-badge{top:calc(var(--phone-map-top) + var(--phone-map-size) + 66px);right:auto;left:8px;width:var(--phone-map-size);gap:5px;padding:6px}
-  #room-badge:not(.paused){z-index:9;width:auto;padding:0;border:0;background:transparent}
-  #room-badge:not(.paused) .room-actions{display:block;width:auto;margin:0}
-  #room-badge:not(.paused) #room-settings{min-width:46px;min-height:42px;padding:5px}
   #room-badge .room-heading{font-size:8px;letter-spacing:.4px}
   #room-badge .room-heading strong{font-size:10px;letter-spacing:.8px}
   #room-badge .room-heading #room-count{display:inline;color:#99aa9e;font-size:8px}

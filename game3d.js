@@ -447,7 +447,7 @@ function connectRoom(code) {
   socket.addEventListener('open',()=>{
     multiplayerId=id;document.querySelector('.shell').classList.add('room-connected');createGame();setMode('playing');
     $('online-status').textContent='Đã vào phòng '+roomCode+'. Gửi mã này cho bạn bè.';
-    $('room-badge-code').textContent=roomCode;$('settings-room-code').textContent=roomCode;$('room-badge').hidden=false;
+    $('room-badge-code').textContent=roomCode;$('settings-room-code').textContent=roomCode;$('room-badge').hidden=false;$('mobile-room-settings').hidden=false;
   });
   socket.addEventListener('message',event=>{
     let packet;try{packet=JSON.parse(event.data);}catch{return;}
@@ -482,6 +482,7 @@ function connectRoom(code) {
     multiplayerSocket=null;multiplayerId=null;
     document.querySelector('.shell').classList.remove('room-connected');
     roomHostId=null;pvpEnabled=false;$('pvp-toggle').hidden=true;
+    $('mobile-room-settings').hidden=true;
     for(const id of remotePlayers.keys())removeRemotePlayer(id);
     $('room-badge').hidden=true;
     if(mode==='playing') $('online-status').textContent=event.code===409?'Phòng đã đủ 8 người.':'Mất kết nối phòng chơi.';
@@ -1151,11 +1152,13 @@ $('pvp-toggle').addEventListener('click',()=>{
   if(!multiplayerSocket || multiplayerId!==roomHostId || mode!=='paused')return;
   multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
 });
-$('room-settings').addEventListener('click',()=>{
+function handleRoomSettingsClick() {
   if(mode==='playing'){setMode('paused');return;}
   if(mode!=='paused')return;
   openRoomSettings();
-});
+}
+$('room-settings').addEventListener('click',handleRoomSettingsClick);
+$('mobile-room-settings').addEventListener('click',handleRoomSettingsClick);
 function openRoomSettings() {
   if(!multiplayerSocket||mode!=='paused')return;
   $('settings-room-code').textContent=roomCode;
