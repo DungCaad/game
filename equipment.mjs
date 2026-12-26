@@ -36,6 +36,7 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAsse
   hand.add(socket);
   pack.scene.updateMatrixWorld(true);
   const models=new Map(),muzzles=new Map();
+  let selectedKey='hands',stowed=false,light=null;
   let muzzle,shotgunMuzzle;
   function model(key,name,length,axis) {
     const source=pack.scene.getObjectByName(name);
@@ -142,7 +143,7 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAsse
   const flameModel=flameFactory?.create(.30);
   if(flameModel) flame.add(flameModel.root);
   else flame.add(fireOuter,fireInner);
-  const light=new THREE.PointLight(0xffa34a,20,11,2);light.position.y=.12;flame.add(light);
+  light=new THREE.PointLight(0xffa34a,20,11,2);light.position.y=.12;flame.add(light);
   socket.add(torch);models.set('light',torch);
   const bottle=new THREE.Group();
   const bottleBody=new THREE.Mesh(new THREE.CylinderGeometry(.031,.036,.13,8),
@@ -466,10 +467,9 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAsse
     const target=socket.localToWorld(new THREE.Vector3(0,-.025,.26));
     solveArm(leftUpper,leftFore,leftHand,target,new THREE.Vector3(0,-1,0).addScaledVector(right,.5),weight);
   }
-  let selectedKey='hands',stowed=false;
   function visibility() {
     for(const [id,object] of models) object.visible=!stowed && id===selectedKey;
-    light.visible=!stowed && selectedKey==='light';
+    if(light) light.visible=!stowed && selectedKey==='light';
   }
   function setStowed(value) {stowed=value;visibility();}
   function setConsumable(kind) {bottle.visible=kind==='drink';food.visible=kind==='eat';}
