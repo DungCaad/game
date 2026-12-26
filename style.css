@@ -246,7 +246,12 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #vehicle-prompt{pointer-events:auto;min-width:112px;padding:10px 16px;border-color:#93b278;border-radius:8px;background:#15251fee;color:var(--accent);box-shadow:0 3px 12px #0006;font-size:13px;touch-action:manipulation}
   #vehicle-prompt:active{background:#29402e;transform:translateX(-50%) scale(.97)}
   #radar{top:var(--phone-map-top);left:8px;right:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
-  #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);left:8px;right:auto}
+  #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);left:8px;right:auto;width:var(--phone-map-size);gap:4px}
+  #mobile-game-stats span,#mobile-game-stats button{flex:1 1 0;width:0;min-width:0;justify-content:center;white-space:nowrap}
+  #mobile-game-stats span{padding:5px 3px;gap:3px}
+  #mobile-game-stats button{padding:5px 3px}
+  #mobile-game-stats i{font-size:14px}
+  #mobile-game-stats strong{font-size:clamp(9px,2.3vw,13px)}
   #room-badge:not(.paused){display:none}
   #map-toggle{top:calc(var(--phone-map-top) + min(33vh,72vw) + 39px);left:8px;right:auto;bottom:auto;font-size:10px;opacity:.72}
   #room-badge{top:calc(var(--phone-map-top) + var(--phone-map-size) + 66px);right:auto;left:8px;width:var(--phone-map-size);gap:5px;padding:6px}
