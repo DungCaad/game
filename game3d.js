@@ -407,9 +407,16 @@ function updateRoomSettings(hostId,pvp) {
   roomHostId=hostId;pvpEnabled=!!pvp;
   if(game)game.externalEnemyState=multiplayerId!==roomHostId;
   const button=$('pvp-toggle');button.hidden=false;button.disabled=multiplayerId!==roomHostId;
-  button.textContent='Bắn nhau: '+(pvpEnabled?'Bật':'Tắt');
+  const state=pvpEnabled?'Bật':'Tắt';
+  button.querySelector('.pvp-full').textContent='Bắn nhau: '+state;
+  button.querySelector('.pvp-short').textContent='PvP: '+state;
   button.title=button.disabled?'Chủ phòng mới đổi được chế độ bắn nhau':'Bật hoặc tắt sát thương giữa người chơi';
   button.classList.toggle('pvp-on',pvpEnabled);
+  const settingsButton=$('settings-pvp-toggle');
+  settingsButton.textContent='Bắn nhau: '+state;
+  settingsButton.disabled=multiplayerId!==roomHostId;
+  settingsButton.classList.toggle('pvp-on',pvpEnabled);
+  $('settings-host-note').textContent=settingsButton.disabled?'Chỉ chủ phòng mới đổi được chế độ bắn nhau.':'Bạn là chủ phòng. Cài đặt được áp dụng cho tất cả người chơi.';
 }
 function removeRemotePlayer(id) {
   const remote=remotePlayers.get(id);if(!remote)return;
@@ -433,7 +440,7 @@ function connectRoom(code) {
   socket.addEventListener('open',()=>{
     multiplayerId=id;document.querySelector('.shell').classList.add('room-connected');createGame();setMode('playing');
     $('online-status').textContent='Đã vào phòng '+roomCode+'. Gửi mã này cho bạn bè.';
-    $('room-badge-code').textContent=roomCode;$('room-badge').hidden=false;
+    $('room-badge-code').textContent=roomCode;$('settings-room-code').textContent=roomCode;$('room-badge').hidden=false;
   });
   socket.addEventListener('message',event=>{
     let packet;try{packet=JSON.parse(event.data);}catch{return;}
@@ -1104,6 +1111,16 @@ $('pvp-toggle').addEventListener('click',()=>{
   if(!multiplayerSocket || multiplayerId!==roomHostId)return;
   multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
 });
+$('room-settings').addEventListener('click',()=>{
+  $('settings-room-code').textContent=roomCode;
+  $('room-settings-dialog').showModal();
+});
+function sendPvpSetting() {
+  if(!multiplayerSocket || multiplayerId!==roomHostId) return;
+  multiplayerSocket.send(JSON.stringify({type:'room-settings',pvp:!pvpEnabled}));
+}
+$('settings-pvp-toggle').addEventListener('click',sendPvpSetting);
+$('close-room-settings').addEventListener('click',()=>$('room-settings-dialog').close());
 $('pause').addEventListener('click', () => { if (mode === 'playing') setMode('paused'); });
 function toggleTownMap() {
   const dialog=$('town-map');
