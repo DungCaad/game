@@ -1,4 +1,5 @@
 import {copyFile, mkdir, readdir, rm, writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -31,6 +32,10 @@ for(const file of [
   'map/tent.glb','map/chest.glb','map/lighthouse.glb','map/barrier.glb',
   'npc/deer.glb','rob/rob.glb'
 ]) await copy(file);
+
+const optimizeResult=spawnSync('python',['scripts/optimize-glb-textures.py',output],{stdio:'inherit'});
+if(optimizeResult.error) throw optimizeResult.error;
+if(optimizeResult.status!==0) throw new Error('GLB texture optimization failed');
 
 for(const entry of await readdir(path.join(root,'assets/hotbar'),{withFileTypes:true}))
   if(entry.isFile() && /\.(png|svg)$/i.test(entry.name)) await copy(`assets/hotbar/${entry.name}`);
