@@ -147,6 +147,22 @@ export class GameRoom {
     }
     if (!packet || packet.type !== 'state' || typeof packet.player !== 'object') return;
     if (!prev) return;
+    const requestedVehicleId=packet.player.vehicle&&typeof packet.player.vehicle==='object'
+      ? Math.max(0,Math.min(32,Math.round(safeNumber(packet.player.vehicle.id,0)))):null;
+    let driving=packet.player.driving===true;
+    let ridingVehicleId=Number.isInteger(packet.player.ridingVehicleId)
+      ? Math.max(0,Math.min(32,packet.player.ridingVehicleId)):null;
+    if(driving && requestedVehicleId!==null) {
+      const occupied=[...this.state.getWebSockets()].some(ws=>{
+        if(ws===socket)return false;
+        const other=ws.deserializeAttachment();
+        return other?.driving===true&&other.vehicle?.id===requestedVehicleId;
+      });
+      if(occupied) {
+        driving=false;ridingVehicleId=requestedVehicleId;
+        socket.send(JSON.stringify({type:'vehicle-role',ridingVehicleId}));
+      } else ridingVehicleId=null;
+    }
     const player = {
       id: prev.id,
       name: prev.name,
@@ -180,7 +196,8 @@ export class GameRoom {
         reach:Math.max(0,Math.min(3,safeNumber(packet.player.animation.reach,.85))),
         aimX:safeNumber(packet.player.animation.aimX,0),aimZ:safeNumber(packet.player.animation.aimZ,1)}:null,
       hp: Math.max(0,Math.min(100,safeNumber(packet.player.hp,prev.hp??100))),
-      driving: packet.player.driving===true,
+      driving,
+      ridingVehicleId,
       consume:packet.player.consume&&['eat','drink'].includes(packet.player.consume.kind)?{
         kind:packet.player.consume.kind,elapsed:Math.max(0,Math.min(2,safeNumber(packet.player.consume.elapsed,0))),
         duration:Math.max(.1,Math.min(2,safeNumber(packet.player.consume.duration,1)))}:null,

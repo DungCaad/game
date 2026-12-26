@@ -297,6 +297,7 @@ async function load() {
 }
 
 let game, player, mode = 'intro', hero, heroMixer, heroAction, directionalSteps;
+let ridingVehicleId=null;
 const remotePlayers=new Map();
 const pendingRemoteStates=new Map();
 let multiplayerSocket=null,multiplayerId=null,roomHostId=null,pvpEnabled=false,networkTick=0,roomCode='',networkShotSeq=0;
@@ -380,7 +381,9 @@ function applyRemoteState(state) {
     }
   }
   if(remote.model.parent!==scene)scene.add(remote.model);
-  remote.model.visible=true;
+  // An occupant is entirely inside the vehicle. Hide the complete avatar,
+  // including its equipment and name sprite, as soon as the packet arrives.
+  remote.model.visible=!state.driving && !Number.isInteger(state.ridingVehicleId);
   const previousHp=remote.hp??100,nextHp=Number.isFinite(state.hp)?state.hp:(state.dead?0:previousHp);
   if(nextHp<previousHp) {remote.hitReact=.28;audio.play('hurt',.55,.3);}
   if(nextHp<=0&&!remote.dead) {
@@ -404,13 +407,14 @@ function applyRemoteState(state) {
   remote.vehicle=state.vehicle||null;
   remote.equipment.setConsumable(remote.consume?.kind||null);
   remote.hp=Number.isFinite(state.hp)?state.hp:(remote.dead?0:100);remote.driving=!!state.driving;
+  remote.ridingVehicleId=Number.isInteger(state.ridingVehicleId)?state.ridingVehicleId:null;
   if(game&&multiplayerId===roomHostId&&remote.driving&&remote.vehicle) {
     const car=game.cars.find(item=>item.id===remote.vehicle.id);
     if(car&&!(game.driving&&car===game.car))Object.assign(car,{x:remote.vehicle.x,z:remote.vehicle.z,yaw:remote.vehicle.yaw,
       hp:Math.min(car.hp,remote.vehicle.hp),fuel:Math.min(car.fuel,remote.vehicle.fuel),exploded:car.exploded||remote.vehicle.exploded});
   }
   if(game && multiplayerId===roomHostId) game.remoteTargets=[...remotePlayers.values()].map(other=>({id:other.id,
-    x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving}));
+    x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving||other.ridingVehicleId!=null}));
   if(remote.item!==state.item){remote.item=state.item;remote.equipment.select(ITEMS[state.item]||ITEMS[0]);}
 }
 function applyPvpHit(remote,state) {
@@ -456,7 +460,7 @@ function applyPvpMeleeHit(packet) {
   const aimX=packet.aimX/aimLength,aimZ=packet.aimZ/aimLength;
   const range=THREE.MathUtils.clamp(packet.range,.8,2.5),damage=THREE.MathUtils.clamp(packet.damage,1,40);
   const targets=[...remotePlayers.values()].map(remote=>({id:remote.id,x:remote.targetX??remote.x,z:remote.targetZ??remote.z,
-    hp:remote.hp??100,driving:remote.driving}));
+    hp:remote.hp??100,driving:remote.driving||remote.ridingVehicleId!=null}));
   if(multiplayerId!==attackerId)targets.push({id:multiplayerId,x:player.x,z:player.z,hp:player.hp,driving:game.driving});
   let best=null;
   for(const target of targets) {
@@ -504,7 +508,7 @@ function removeRemotePlayer(id) {
   scene.remove(remote.model);remote.mixer.stopAllAction();remotePlayers.delete(id);
   if(remote.deathBlood)scene.remove(remote.deathBlood);
   if(game&&multiplayerId===roomHostId)game.remoteTargets=[...remotePlayers.values()].map(other=>({id:other.id,
-    x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving}));
+    x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving||other.ridingVehicleId!=null}));
 }
 function updateMobilePlayerCount(count) {
   $('mobile-players').textContent=String(count);
@@ -544,6 +548,14 @@ function connectRoom(code) {
     }
     else if(packet.type==='left') {removeRemotePlayer(packet.id);updateMobilePlayerCount(1+remotePlayers.size);}
     else if(packet.type==='room-settings') updateRoomSettings(packet.hostId,packet.pvp);
+    else if(packet.type==='vehicle-role' && Number.isInteger(packet.ridingVehicleId)) {
+      const car=game?.cars.find(item=>item.id===packet.ridingVehicleId);
+      if(car) {
+        game.selectCar(car);game.driving=false;ridingVehicleId=car.id;carSpeed=0;
+        vehicle=vehicleVisuals[car.id].object;
+        player.x=car.x;player.z=car.z;syncTouchVehicleControls();notice('Đã lên xe cùng người lái');
+      }
+    }
     else if(packet.type==='world') applyRoomWorld(packet.world);
     else if(packet.type==='restart') restartRound();
     else if(packet.type==='projectile' && packet.ownerId!==multiplayerId) {
@@ -596,9 +608,10 @@ function syncRoomState(dt) {
     if(game.input.firing && !game.driving)return {kind:'aim',aimX,aimZ};
     return null;
   })();
-  multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:game.driving?game.car.yaw:hero?.rotation.y||0,
+  multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:game.driving||ridingVehicleId!==null?game.car.yaw:hero?.rotation.y||0,
     moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,moveX:game.input.x,moveZ:game.input.z,dead:player.hp<=0,item:selected,
     shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing,hp:player.hp,driving:!!game.driving,
+    ridingVehicleId,
     vehicle:game.driving?{id:game.car.id,x:game.car.x,z:game.car.z,yaw:game.car.yaw,hp:game.car.hp,fuel:game.car.fuel,
       exploded:game.car.exploded}:null,
     melee:game.melee?{item:game.melee.item,age:game.melee.age,duration:game.melee.duration,side:game.melee.side,
@@ -669,6 +682,7 @@ const playerMarker = new THREE.Mesh(
 playerMarker.rotation.x=-Math.PI/2;
 scene.add(playerMarker);
 function createGame() {
+  ridingVehicleId=null;
   repairBlend=0;repairDirX=0;repairDirZ=1;repairReach=1;lastRepair=0;
   for(const effect of vehicleEffects) effect.reset();
   if(playerDeath) scene.remove(playerDeath.blood);
@@ -767,13 +781,18 @@ function syncModels(dt) {
   const craftWeight=smoothStep(craftBlend);
   digBlend=THREE.MathUtils.clamp(digBlend+(game.digging?dt*6:-dt*6),0,1);
   if(game.digging) lastDig={aimX:game.digging.aimX,aimZ:game.digging.aimZ,progress:game.digging.elapsed/game.digging.duration};
-  hero.visible = player.hp > 0 && !game.driving;
+  hero.visible = player.hp > 0 && !game.driving && ridingVehicleId===null;
   hero.position.set(player.x, player.y-.48*Math.max(lootWeight,healWeight,repairWeight,craftWeight,cookBlend), player.z);
   for(const remote of remotePlayers.values()) {
     if(Number.isFinite(remote.targetX)) {
       remote.x=near(remote.x,player.x)+(near(remote.targetX,player.x)-near(remote.x,player.x))*Math.min(1,dt*12);
       remote.z=near(remote.z,player.z)+(near(remote.targetZ,player.z)-near(remote.z,player.z))*Math.min(1,dt*12);
       remote.yaw+=(Math.atan2(Math.sin(remote.targetYaw-remote.yaw),Math.cos(remote.targetYaw-remote.yaw)))*Math.min(1,dt*14);
+    }
+    if(remote.driving || remote.ridingVehicleId!==null) {
+      remote.model.visible=false;remote.equipment.setStowed(true);
+      if(remote.deathBlood)remote.deathBlood.visible=false;
+      continue;
     }
     if(remote.dead) {
       remote.deathAge=(remote.deathAge??0)+dt;
@@ -833,7 +852,7 @@ function syncModels(dt) {
   }
   vehicle=vehicleVisuals[game.car.id].object;
   playerMarker.position.set(player.x,player.y+.035,player.z);
-  playerMarker.visible=player.hp>0 && !game.driving;
+  playerMarker.visible=player.hp>0 && !game.driving && ridingVehicleId===null;
   if(!playerDeath) {
   if(dt>0) {
     const dx=OutpostGame.delta(player.x,lastHeroX),dz=OutpostGame.delta(player.z,lastHeroZ);
@@ -1053,6 +1072,7 @@ function resetTouchCarInput() {
 }
 function syncTouchVehicleControls() {
   $('touch-controls').classList.toggle('driving',!!game?.driving);
+  $('touch-controls').hidden=ridingVehicleId!==null;
   if(!game?.driving)resetTouchCarInput();
 }
 function notice(text) {
@@ -1081,7 +1101,7 @@ function beginFloatingStick(e,kind) {
 renderer.domElement.addEventListener('pointermove', setPointer);
 renderer.domElement.addEventListener('pointerdown', e => {
   if (mode !== 'playing' || e.button !== 0) return;
-  if(matchMedia('(pointer:coarse)').matches && !game.driving && !game.carriedBag) {
+  if(matchMedia('(pointer:coarse)').matches && !game.driving && ridingVehicleId===null && !game.carriedBag) {
     e.preventDefault();
     const rect=renderer.domElement.getBoundingClientRect();
     beginFloatingStick(e,e.clientX<rect.left+rect.width/2?'move':'aim');return;
@@ -1158,27 +1178,36 @@ for(const [id,key] of [['car-steer-left','left'],['car-steer-right','right'],['c
 function toggleVehicle(target=null) {
   if(mode!=='playing' || !vehicle) return;
   if(game.carriedBag) {notice('Chuột trái để đặt vật đang vác');return;}
-  if(game.driving) {
+  if(game.driving || ridingVehicleId!==null) {
     exitVehicle();notice('Đã xuống xe');
-  } else if((target || game.nearestCar(player)) && game.selectCar(target || game.nearestCar(player))) {
+  } else {
+    const car=target||game.nearestCar(player);
+    if(!car || !game.selectCar(car)) {notice('Hãy đến gần xe để vào');return;}
     if(game.repairing) {notice('Hủy sửa bằng F trước khi vào xe');return;}
     if(game.car.hp<=0){notice('Xe bị hỏng · Nhấn F để sửa');return;}
+    const occupied=[...remotePlayers.values()].some(remote=>(remote.driving&&remote.vehicle?.id===car.id)||remote.ridingVehicleId===car.id);
+    if(occupied) {
+      ridingVehicleId=car.id;game.driving=false;carYaw=car.yaw;carSpeed=0;
+      player.x=car.x;player.z=car.z;firing=false;syncTouchVehicleControls();notice('Đã lên xe cùng người lái');return;
+    }
     carYaw=game.car.yaw;carSpeed=0;vehicle=vehicleVisuals[game.car.id].object;
     game.driving=true;firing=false;syncTouchVehicleControls();notice('Đã vào xe · dùng nút lái hoặc WASD');
-  } else notice('Hãy đến gần xe để vào');
+  }
 }
 function exitVehicle() {
+  const car=ridingVehicleId===null?game.car:game.cars.find(item=>item.id===ridingVehicleId)||game.car;
   game.driving=false;carSpeed=0;
+  ridingVehicleId=null;game.selectCar(car);carYaw=car.yaw;
   syncTouchVehicleControls();
-  player.x=OutpostGame.wrap(game.car.x+Math.cos(carYaw)*2.1);
-  player.z=OutpostGame.wrap(game.car.z-Math.sin(carYaw)*2.1);
+  player.x=OutpostGame.wrap(car.x+Math.cos(carYaw)*2.1);
+  player.z=OutpostGame.wrap(car.z-Math.sin(carYaw)*2.1);
   game.resolveBody(player,.36,Math.cos(carYaw),-Math.sin(carYaw));
 }
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(e.button!==2) return;
   e.preventDefault();
   if(mode!=='playing') return;
-  if(game.driving) {toggleVehicle();return;}
+  if(game.driving || ridingVehicleId!==null) {toggleVehicle();return;}
   if(game.carriedBag) {notice('Chuột trái để đặt vật đang vác');return;}
   setPointer(e);aimRay.setFromCamera(pointer,camera);
   const pointed=houses?.pickDoor(aimRay,game.doors);
@@ -1232,6 +1261,11 @@ function drive(dt) {
   player.x=game.car.x;player.z=game.car.z;player.y=0;
 }
 function input() {
+  if(ridingVehicleId!==null) {
+    const car=game.cars.find(item=>item.id===ridingVehicleId);
+    if(!car||car.hp<=0||car.exploded)exitVehicle();
+    else {player.x=car.x;player.z=car.z;player.y=0;}
+  }
   const up = keys.has('KeyW') || keys.has('ArrowUp');
   const down = keys.has('KeyS') || keys.has('ArrowDown');
   const left = keys.has('KeyA') || keys.has('ArrowLeft');
@@ -1259,9 +1293,10 @@ function input() {
       if (dist < closest) { closest = dist; ax = near(e.x,player.x); az = near(e.z,player.z); }
     }
   }
-  const muzzle=firing && [1,6,8,9].includes(selected) && aimBlend>=.9 ? equipment?.getMuzzle()?.position : null;
-  game.setInput({ x: game.driving?0:moveX, z: game.driving?0:moveZ,
-    aimX:ax,aimZ:az,muzzle,firing:firing&&!game.carriedBag&&!game.driving&&!game.looting&&!game.repairing&&repairBlend<.03&&lootBlend<.03&&(![1,6,8,9].includes(selected)||!!muzzle),item:ITEMS[selected] });
+  const inVehicle=game.driving||ridingVehicleId!==null;
+  const muzzle=firing && !inVehicle && [1,6,8,9].includes(selected) && aimBlend>=.9 ? equipment?.getMuzzle()?.position : null;
+  game.setInput({ x: inVehicle?0:moveX, z: inVehicle?0:moveZ,
+    aimX:ax,aimZ:az,muzzle,firing:firing&&!game.carriedBag&&!inVehicle&&!game.looting&&!game.repairing&&repairBlend<.03&&lootBlend<.03&&(![1,6,8,9].includes(selected)||!!muzzle),item:ITEMS[selected] });
 }
 function consumeSupply(action) {
   if(mode!=='playing' || !game) return;
@@ -1323,7 +1358,7 @@ function setMode(next) {
   if(!active) $('loot-prompt').hidden=true;
   if(!active) $('bag-status').hidden=true;
   $('hotbar').hidden=!active;
-  $('touch-controls').hidden=!active;
+  $('touch-controls').hidden=!active||ridingVehicleId!==null;
   $('pause').disabled = !active;
   $('room-badge').classList.toggle('paused',mode==='paused');
   refreshRoomSettingsControls();
@@ -1339,7 +1374,7 @@ function setMode(next) {
 }
 function beginPlayerDeath() {
   if(playerDeath) return;
-  if(game.driving && vehicle) exitVehicle();
+  if((game.driving || ridingVehicleId!==null) && vehicle) exitVehicle();
   game.looting=null;game.melee=null;
   aimBlend=0;lootBlend=0;flashLeft=0;
   const yaw=hero.rotation.y;
@@ -1427,6 +1462,7 @@ window.addEventListener('keydown', e => {
     setMode(mode === 'playing' ? 'paused' : 'playing'); return;
   }
   if (mode !== 'playing') return;
+  if(ridingVehicleId!==null)return;
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (!e.repeat) {
@@ -1520,13 +1556,16 @@ function updateHud() {
   const door=game.nearestDoor(player,2);
   $('door-status').hidden=!door || game.driving;
   if(door) $('door-status').textContent='Chuột phải · '+(door.open?'Đóng cửa':'Mở cửa')+' · '+Math.ceil(door.hp)+'%';
-  $('hotbar').hidden=mode!=='playing'||game.driving;
-  const nearCar=game.nearestCar(player),statusCar=game.driving?game.car:nearCar||game.car;
-  $('vehicle-prompt').hidden=!game.driving&&!nearCar;
-  $('vehicle-prompt').textContent=game.driving
+  $('hotbar').hidden=mode!=='playing'||game.driving||ridingVehicleId!==null;
+  const ridingCar=ridingVehicleId===null?null:game.cars.find(car=>car.id===ridingVehicleId);
+  const nearCar=game.nearestCar(player),statusCar=game.driving?game.car:ridingCar||nearCar||game.car;
+  $('vehicle-prompt').hidden=!game.driving&&ridingVehicleId===null&&!nearCar;
+  $('vehicle-prompt').textContent=ridingVehicleId!==null
+    ? (matchMedia('(pointer:coarse)').matches?'Xuống xe':'Chuột phải · Xuống xe · Ghế phụ')
+    : game.driving
     ? (matchMedia('(pointer:coarse)').matches?'Xuống xe':'Chuột phải · Xuống xe   |   '+Math.round(Math.abs(carSpeed)*3.6)+' km/h')
     : (matchMedia('(pointer:coarse)').matches?'Vào xe':'Chuột phải · Vào xe');
-  $('car-status').hidden=!game.driving&&!nearCar;
+  $('car-status').hidden=!game.driving&&ridingVehicleId===null&&!nearCar;
   $('repair-prompt').hidden=!game.repairing;
   $('repair-bar').style.width=(game.repairing?100*game.repairing.elapsed/game.repairing.duration:0)+'%';
   $('heal-prompt').hidden=!game.healing;
@@ -1695,7 +1734,7 @@ function frame(time) {
     cameraFocus.z+=(target.z-cameraFocus.z)-OutpostGame.delta(target.z,cameraFocus.z);
   }
   cameraFocus.lerp(target, Math.min(1, dt*6));
-  const offset=game?.driving ? new THREE.Vector3(11,16,11) : cameraOffset;
+  const offset=game?.driving||ridingVehicleId!==null ? new THREE.Vector3(11,16,11) : cameraOffset;
   camera.position.copy(cameraFocus).add(offset);
   camera.lookAt(cameraFocus);
   if(player) houses?.update(player,OutpostGame.delta,dt,camera.position);
