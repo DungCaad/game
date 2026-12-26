@@ -1,3 +1,5 @@
+import { sanitizeAvatarPose } from '../avatar-pose.mjs';
+
 const MAX_PLAYERS = 8;
 const WORLD_LIMIT = 10000;
 
@@ -172,6 +174,13 @@ export class GameRoom {
       yaw: safeNumber(packet.player.yaw, prev.yaw),
       moving: packet.player.moving === true,
       moveX:safeNumber(packet.player.moveX,0),moveZ:safeNumber(packet.player.moveZ,0),
+      avatarPose:sanitizeAvatarPose(packet.player.avatarPose),
+      clipPhase:Math.max(0,Math.min(1,safeNumber(packet.player.clipPhase,0))),
+      clipRate:Math.max(-2,Math.min(2,safeNumber(packet.player.clipRate,1))),
+      bodyY:Math.max(-1,Math.min(1,safeNumber(packet.player.bodyY,0))),
+      bodyPitch:Math.max(-.5,Math.min(.5,safeNumber(packet.player.bodyPitch,0))),
+      backpedalling:packet.player.backpedalling===true,
+      flash:Math.max(0,Math.min(.12,safeNumber(packet.player.flash,0))),
       dead: packet.player.dead === true,
       item: Math.max(0, Math.min(9, Math.round(safeNumber(packet.player.item, prev.item)))),
       shot: Math.max(0, Math.round(safeNumber(packet.player.shot,prev.shot))),
