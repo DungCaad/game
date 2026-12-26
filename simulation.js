@@ -537,9 +537,12 @@ class Game {
       const firingLineClear=!this.raiderShotBlocked(actor.x,actor.z,dx,dz);
       const waypoint=this.navigation?.waypoint(actor,p)||p;
       const wx=delta(waypoint.x,actor.x),wz=delta(waypoint.z,actor.z),wd=Math.hypot(wx,wz);
-      const goal=wd>.8?waypoint:p,gx=delta(goal.x,actor.x),gz=delta(goal.z,actor.z),gd=Math.hypot(gx,gz);
-      const faceX=weapon.ranged&&d<=weapon.range&&firingLineClear?dx:(gd>.8?gx:dx);
-      const faceZ=weapon.ranged&&d<=weapon.range&&firingLineClear?dz:(gd>.8?gz:dz);
+      // Keep following the navigation waypoint around walls until we are
+      // actually at it; switching back to the player within .8 m made raiders
+      // turn into the wall on the final step of a route around a fence.
+      const goal=wd>.3?waypoint:p,gx=delta(goal.x,actor.x),gz=delta(goal.z,actor.z),gd=Math.hypot(gx,gz);
+      const faceX=weapon.ranged&&d<=weapon.range&&firingLineClear?dx:(gd>.3?gx:dx);
+      const faceZ=weapon.ranged&&d<=weapon.range&&firingLineClear?dz:(gd>.3?gz:dz);
       const desired=Math.atan2(faceX,faceZ),turn=Math.atan2(Math.sin(desired-actor.yaw),Math.cos(desired-actor.yaw));
       actor.yaw+=clamp(turn,-dt*5,dt*5);
       if(weapon.ranged && d<=weapon.range && firingLineClear) {
