@@ -681,7 +681,11 @@ function createGame() {
 }
 function restartRound() {
   const x=player?.x||0,z=player?.z||0;
+  const inventory=game?.snapshotInventory(),previousSelection=selected;
   createGame();
+  game.restoreInventory(inventory);
+  selected=previousSelection===3&&!game.hasShovel||previousSelection===8&&!game.hasAk||previousSelection===9&&!game.hasSniper?0:previousSelection;
+  equipment?.select(ITEMS[selected]||ITEMS[0]);
   player.x=x;player.z=z;lastHeroX=x;lastHeroZ=z;
   if(hero)hero.position.set(x,0,z);
   game.externalEnemyState=!!multiplayerSocket&&multiplayerSocket.readyState===WebSocket.OPEN&&multiplayerId!==roomHostId;

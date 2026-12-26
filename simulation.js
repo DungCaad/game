@@ -218,6 +218,25 @@ class Game {
     this.deerCarcasses=[];this.cooking=null;
     for(const d of this.deer) this.resolveBody(d,.34,Math.sin(d.yaw),Math.cos(d.yaw));
   }
+  snapshotInventory() {
+    const p=this.player;
+    return {player:{ammo:p.ammo,reserveAmmo:p.reserveAmmo,medkits:p.medkits,rations:p.rations,
+      waterBottles:p.waterBottles,rawMeat:p.rawMeat,cookedMeat:p.cookedMeat},
+      hasAxe:this.hasAxe,wood:this.wood,toolDurability:{...this.toolDurability},hasAk:this.hasAk,hasSniper:this.hasSniper,
+      hasShovel:this.hasShovel,clothBags:this.clothBags,sand:this.sand,sawFuel:this.sawFuel,sawCans:this.sawCans,
+      shotgunAmmo:this.shotgunAmmo,shotgunReserve:this.shotgunReserve,akAmmo:this.akAmmo,akReserve:this.akReserve,
+      sniperAmmo:this.sniperAmmo,sniperReserve:this.sniperReserve};
+  }
+  restoreInventory(saved) {
+    if(!saved)return;
+    Object.assign(this.player,saved.player||{});
+    for(const key of ['hasAxe','wood','hasAk','hasSniper','hasShovel','clothBags','sand','sawFuel','sawCans',
+      'shotgunAmmo','shotgunReserve','akAmmo','akReserve','sniperAmmo','sniperReserve'])
+      if(Number.isFinite(saved[key])||typeof saved[key]==='boolean')this[key]=saved[key];
+    if(saved.toolDurability&&typeof saved.toolDurability==='object')
+      for(const [tool,value] of Object.entries(saved.toolDurability))
+        if(Object.hasOwn(this.toolDurability,tool)&&Number.isFinite(value))this.toolDurability[tool]=value;
+  }
   createRaiders() {
     const centers=this.raiderBases;
     for(let groupId=0;groupId<centers.length;groupId++) {
