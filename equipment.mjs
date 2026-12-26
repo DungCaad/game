@@ -4,7 +4,7 @@ import {createChainsaw} from './chainsaw.mjs';
 export const ITEMS=['hands','gun','pickaxe','shovel','light','chainsaw','shotgun','axe','ak','sniper'];
 export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAssets={}) {
   const hand=hero.getObjectByName('mixamorigRightHand_048');
-  if(!hand) return {select(){},setStowed(){},setWeaponAsset(){},poseGrip(){},restorePose(){},poseAim(){},poseCarry(){},poseBag(){},poseDig(){},poseSaw(){},poseShotgun(){},poseReload(){},poseStrike(){},poseLoot(){},poseRepair(){},poseHeal(){},getMuzzle(){return null;}};
+  if(!hand) return {select(){},setStowed(){},setConsumable(){},setWeaponAsset(){},poseGrip(){},restorePose(){},poseAim(){},poseCarry(){},poseBag(){},poseDig(){},poseSaw(){},poseShotgun(){},poseReload(){},poseStrike(){},poseLoot(){},poseRepair(){},poseHeal(){},poseConsume(){},getMuzzle(){return null;}};
   const upper=hero.getObjectByName('mixamorigRightArm_046');
   const fore=hero.getObjectByName('mixamorigRightForeArm_047');
   const leftUpper=hero.getObjectByName('mixamorigLeftArm_022');
@@ -144,6 +144,26 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAsse
   else flame.add(fireOuter,fireInner);
   const light=new THREE.PointLight(0xffa34a,20,11,2);light.position.y=.12;flame.add(light);
   socket.add(torch);models.set('light',torch);
+  const bottle=new THREE.Group();
+  const bottleBody=new THREE.Mesh(new THREE.CylinderGeometry(.031,.036,.13,8),
+    new THREE.MeshStandardMaterial({color:0x5d9f9e,roughness:.42,metalness:.05}));
+  bottleBody.position.y=.005;
+  const bottleShoulder=new THREE.Mesh(new THREE.CylinderGeometry(.018,.031,.025,8),
+    new THREE.MeshStandardMaterial({color:0x73b5ad,roughness:.4}));
+  bottleShoulder.position.y=.082;
+  const bottleCap=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.022,8),
+    new THREE.MeshStandardMaterial({color:0x283c3b,roughness:.5}));
+  bottleCap.position.y=.105;
+  bottle.add(bottleBody,bottleShoulder,bottleCap);bottle.position.set(0,.015,.045);bottle.visible=false;
+  bottle.traverse(o=>{if(o.isMesh)o.castShadow=true;});socket.add(bottle);
+  const food=new THREE.Group();
+  const foodPack=new THREE.Mesh(new THREE.BoxGeometry(.085,.045,.065),
+    new THREE.MeshStandardMaterial({color:0x9b7040,roughness:.82}));
+  foodPack.position.set(0,.005,.045);
+  const foodTop=new THREE.Mesh(new THREE.BoxGeometry(.07,.008,.052),
+    new THREE.MeshStandardMaterial({color:0xb99a61,roughness:.75}));
+  foodTop.position.set(0,.032,.045);
+  food.add(foodPack,foodTop);food.visible=false;food.traverse(o=>{if(o.isMesh)o.castShadow=true;});socket.add(food);
   const fingers=[];
   hand.traverse(b=>{
     const match=b.name.match(/RightHand(Thumb|Index|Middle|Ring|Pinky)([123])_/);
@@ -452,6 +472,7 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAsse
     light.visible=!stowed && selectedKey==='light';
   }
   function setStowed(value) {stowed=value;visibility();}
+  function setConsumable(kind) {bottle.visible=kind==='drink';food.visible=kind==='eat';}
   function select(key) {
     selectedKey=key;visibility();
     gripping=key!=='hands';
@@ -469,5 +490,17 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAsse
     // Kneel and make quick, small wrapping motions close to the torso.
     poseLoot(ax,az,weight,time*1.7,.18);
   }
-  return {select,setStowed,setWeaponAsset,poseGrip,restorePose,poseAim,poseTorch,animateTorch,poseCarry,poseBag,poseDig,poseSaw,poseShotgun,poseReload,poseStrike,poseLoot,poseRepair,poseHeal,getMuzzle};
+  function poseConsume(ax,az,weight,time,kind) {
+    if(!upper || !fore || weight<=0) return;
+    hero.updateWorldMatrix(true,true);
+    const dir=new THREE.Vector3(ax,0,az).normalize(),right=new THREE.Vector3(dir.z,0,-dir.x);
+    const sip=Math.sin(time*8)*.022;
+    const target=upper.getWorldPosition(new THREE.Vector3()).addScaledVector(dir,.11)
+      .addScaledVector(right,-.055);
+    target.y+=.10+(kind==='drink'?sip:Math.max(0,sip));
+    turnChest(right,0,kind==='drink'?.045:-.025,weight);
+    solveArm(upper,fore,hand,target,new THREE.Vector3(0,-1,0).addScaledVector(right,-.5),weight);
+    orientGrip(dir,weight,kind==='drink'?.10:-.20,0,kind==='drink'?.38:0);
+  }
+  return {select,setStowed,setConsumable,setWeaponAsset,poseGrip,restorePose,poseAim,poseTorch,animateTorch,poseCarry,poseBag,poseDig,poseSaw,poseShotgun,poseReload,poseStrike,poseLoot,poseRepair,poseHeal,poseConsume,getMuzzle};
 }

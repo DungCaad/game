@@ -184,6 +184,7 @@ let houses;
 let equipmentPack, shotgunAsset, akAsset, sniperAsset, equipment, selected=0, damageFlash=0;
 let aimBlend=0,flashLeft=0,lastFlash=0,lootBlend=0,lootDirX=0,lootDirZ=1,lootReach=.85,lastLoot=0;
 let healBlend=0,lastHealComplete=0,lastHealInterrupted=0;
+let consumeAnimation=null,consumeBlend=0,consumeKind=null;
 let craftBlend=0,digBlend=0,cookBlend=0,lastDig={aimX:0,aimZ:1,progress:0};
 let shotgunKick=0;
 let playerDeath=null;
@@ -361,7 +362,7 @@ function createRemotePlayer(state) {
   label.position.y=2.45;label.scale.set(1.35,.34,1);model.add(label);
   scene.add(model);
   const remote={id:state.id,model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,
-    moving:false,firing:!!state.firing,item:state.item||0,dead:false,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1};
+    moving:false,firing:!!state.firing,item:state.item||0,dead:false,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1,consume:state.consume||null};
   remote.action=animateClip(mixer,survivorClips,'idle');if(remote.action) remote.action.play();
   remotePlayers.set(state.id,remote);return remote;
 }
@@ -372,6 +373,8 @@ function applyRemoteState(state) {
   remote.lastShot=state.shot;remote.aimX=state.aimX||remote.aimX;remote.aimZ=state.aimZ||remote.aimZ;
   remote.name=state.name;remote.targetX=state.x;remote.targetZ=state.z;remote.targetYaw=state.yaw||0;
   remote.moving=!!state.moving;remote.firing=!!state.firing;remote.dead=!!state.dead;
+  remote.consume=state.consume && ['eat','drink'].includes(state.consume.kind)?state.consume:null;
+  remote.equipment.setConsumable(remote.consume?.kind||null);
   remote.hp=Number.isFinite(state.hp)?state.hp:(remote.dead?0:100);remote.driving=!!state.driving;
   if(game && multiplayerId===roomHostId) game.remoteTargets=[...remotePlayers.values()].map(other=>({id:other.id,
     x:other.targetX??other.x,z:other.targetZ??other.z,y:0,hp:other.hp??100,driving:other.driving}));
@@ -498,7 +501,8 @@ function syncRoomState(dt) {
   if(networkTick<.08)return;networkTick=0;
   multiplayerSocket.send(JSON.stringify({type:'state',player:{x:player.x,z:player.z,yaw:hero?.rotation.y||0,
     moving:mode==='playing'&&Math.hypot(game.input.x,game.input.z)>.1,dead:player.hp<=0,item:selected,
-    shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing,hp:player.hp,driving:!!game.driving}}));
+    shot:game.lastShot||0,aimX:player.aimX,aimZ:player.aimZ,firing:!!game.input.firing,hp:player.hp,driving:!!game.driving,
+    consume:consumeAnimation?{kind:consumeKind,elapsed:consumeAnimation.elapsed,duration:consumeAnimation.duration}:null}}));
   for(const shot of networkProjectileQueue.splice(0)) {
     multiplayerSocket.send(JSON.stringify({type:'projectile',id:shot.id,ownerId:multiplayerId,item:shot.item,
       x:shot.x,y:shot.y,z:shot.z,dx:shot.dx,dz:shot.dz,life:shot.life,damage:shot.damage||27}));
@@ -556,6 +560,7 @@ function createGame() {
   vehicle=vehicleVisuals[game.car.id].object;
   aimBlend=0;flashLeft=0;lastFlash=0;shotgunKick=0;muzzleFlash.visible=false;
   lootBlend=0;healBlend=0;lastHealComplete=game.healComplete;lastHealInterrupted=game.healInterrupted;
+  consumeAnimation=null;consumeBlend=0;consumeKind=null;equipment?.setConsumable(null);
   lootDirX=0;lootDirZ=1;lootReach=.85;lastLoot=0;craftBlend=digBlend=cookBlend=0;
   carSpeed=0;carYaw=-Math.PI/4;
   for(const car of game.cars) vehicleVisuals[car.id].shade=-1;
@@ -598,6 +603,12 @@ function syncModels(dt) {
   const lootWeight=smoothStep(lootBlend);
   healBlend=THREE.MathUtils.clamp(healBlend+(game.healing?dt*2.7:-dt*4),0,1);
   const healWeight=smoothStep(healBlend);
+  if(consumeAnimation && dt>0) {
+    consumeAnimation.elapsed+=dt;
+    if(consumeAnimation.elapsed>=consumeAnimation.duration) consumeAnimation=null;
+  }
+  consumeBlend=THREE.MathUtils.clamp(consumeBlend+(consumeAnimation?dt*9:-dt*8),0,1);
+  if(!consumeAnimation && consumeBlend<=.001) {consumeBlend=0;consumeKind=null;equipment?.setConsumable(null);}
   cookBlend=THREE.MathUtils.clamp(cookBlend+(game.cooking?dt*3:-dt*4),0,1);
   const cookFire=game.cooking && game.campfires.find(f=>Math.hypot(OutpostGame.delta(f.x,player.x),OutpostGame.delta(f.z,player.z))<=2.5);
   const cookX=cookFire?OutpostGame.delta(cookFire.x,player.x):player.aimX;
@@ -626,9 +637,15 @@ function syncModels(dt) {
     if(clip && remote.moving)clip.timeScale=1;
     remote.mixer.update(dt);
     remote.equipment.restorePose();remote.equipment.poseGrip();
-    if(remote.firing && (remote.item===1||remote.item===6)) {
-      if(remote.item===6)remote.equipment.poseShotgun(remote.aimX,remote.aimZ,1);
-      else remote.equipment.poseAim(remote.aimX,remote.aimZ,1);
+    if(remote.consume && !remote.dead) {
+      remote.equipment.setStowed(true);
+      remote.equipment.poseConsume(remote.aimX,remote.aimZ,1,remote.consume.elapsed,remote.consume.kind);
+    } else {
+      remote.equipment.setStowed(false);
+      if(remote.firing && (remote.item===1||remote.item===6)) {
+        if(remote.item===6)remote.equipment.poseShotgun(remote.aimX,remote.aimZ,1);
+        else remote.equipment.poseAim(remote.aimX,remote.aimZ,1);
+      }
     }
   }
   for(const car of game.cars) {
@@ -671,13 +688,14 @@ function syncModels(dt) {
   directionalSteps?.pose(walkX,walkZ,hero.rotation.y,dt);
   const aiming=firing && [1,6,8,9].includes(selected) && !game.reload && !game.shotgunReload && !game.akReload && !game.sniperReload && !game.looting && !game.repairing && !game.driving && mode==='playing';
   aimBlend=THREE.MathUtils.clamp(aimBlend+(aiming?dt*9:-dt*5),0,1);
-  equipment?.setStowed(!!game.carriedBag || cookBlend>.03 || craftWeight>.03 || !!game.crafting || lootWeight>.03 || !!game.looting || healWeight>.03 || !!game.healing || repairBlend>.03 || !!game.repairing);
+  equipment?.setStowed(!!game.carriedBag || cookBlend>.03 || craftWeight>.03 || !!game.crafting || lootWeight>.03 || !!game.looting || healWeight>.03 || !!game.healing || consumeBlend>.03 || repairBlend>.03 || !!game.repairing);
   if(game.carriedBag) equipment?.poseBag(player.aimX,player.aimZ);
   else if(cookBlend>0) {
     const len=Math.hypot(cookX,cookZ)||1;
     equipment?.poseLoot(cookX/len,cookZ/len,smoothStep(cookBlend),game.elapsed,.5);
   }
   else if(craftWeight>0) equipment?.poseLoot(player.aimX,player.aimZ,craftWeight,game.crafting?.elapsed||game.elapsed,.35);
+  else if(consumeBlend>0) equipment?.poseConsume(player.aimX,player.aimZ,smoothStep(consumeBlend),consumeAnimation?.elapsed??consumeAnimation?.duration??1,consumeKind||'drink');
   else if(healWeight>0) equipment?.poseHeal(player.aimX,player.aimZ,healWeight,game.healing?.elapsed||game.elapsed);
   else if(digBlend>0 && selected===3) {
     equipment?.poseCarry(lastDig.aimX,lastDig.aimZ);
@@ -1069,6 +1087,11 @@ function input() {
 function consumeSupply(action) {
   if(mode!=='playing' || !game) return;
   const ok=game.action(action);
+  if(ok && ['eat','eatMeat','drink'].includes(action)) {
+    consumeKind=action==='drink'?'drink':'eat';
+    consumeAnimation={elapsed:0,duration:action==='drink'?1.25:1.05};
+    equipment?.setConsumable(consumeKind);
+  }
   notice(ok?(action==='eat'?'Đã ăn · +35 no bụng':action==='eatMeat'?'Đã ăn thịt · +45 no bụng':'Đã uống bình nước · +40 nước'):
     action==='drink'?'Không thể uống lúc này':'Không thể ăn lúc này');
 }
