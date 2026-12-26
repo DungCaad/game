@@ -5,10 +5,10 @@ import { createEquipment, ITEMS } from './equipment.mjs';
 import { createZombieRig, walkZombie, createZombieAttack } from './zombie-rig.mjs';
 import { makeGroundTexture } from './ground-texture.mjs';
 import { createVehicleEffects } from './vehicle-effects.mjs';
-import { prepareHouses, TOWN_HOUSE_LAYOUT } from './houses.mjs';
+import { prepareHouses, TOWN_HOUSE_LAYOUT } from './houses.mjs?v=adaptive-render-1';
 import { createTownProps, TOWN_ROADS } from './town.mjs';
 import { drawTownMap } from './town-map.mjs?v=room-map-movement-3';
-import { createSurvivalResources } from './survival-resources.mjs';
+import { createSurvivalResources } from './survival-resources.mjs?v=adaptive-render-1';
 import { createDeerVisuals } from './deer-visuals.mjs';
 import { createGroupVisuals } from './rob-visuals.mjs';
 import { createBanditBases, BANDIT_BASES } from './raider-camps.mjs';
@@ -16,6 +16,7 @@ import { createFlameFactory } from './flame-asset.mjs';
 import { createSandbags } from './sandbags.mjs';
 import { GameAudio } from './game-audio.mjs';
 import { createMuzzleFlash } from './muzzle-flash.mjs';
+import { createRenderQuality } from './render-quality.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -88,6 +89,9 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 95 });
 sun.shadow.bias = -.0005;
 scene.add(sun, sun.target);
+const renderQuality=createRenderQuality(renderer,sun,{
+  mobile:matchMedia('(pointer:coarse)').matches,deviceRatio:devicePixelRatio
+});
 const lightPalette={day:new THREE.Color(0x9eb5b1),night:new THREE.Color(0x101c32),dusk:new THREE.Color(0xd39a73),
   skyDay:new THREE.Color(0xddeff4),skyNight:new THREE.Color(0x91aee4),
   groundDay:new THREE.Color(0x555b42),groundNight:new THREE.Color(0x252c42),
@@ -1629,7 +1633,6 @@ function updateHud() {
   $('countdown').textContent=!clock.night && !game.enemies.length ? 'Chờ trời tối' : game.phase==='waiting'
     ? 'Đợt '+(game.wave+1)+' sau '+Math.ceil(game.timer)+'s'
     : 'Đợt '+game.wave+' · '+(game.enemies.length+game.remaining)+' zombie';
-  renderTownMap($('radar'),false);
 }
 function step(dt) {
   input();
@@ -1699,9 +1702,13 @@ function updateAudio(dt) {
     zombieSoundWait=3+Math.random()*4;
   }
 }
+let hudTime=Infinity,mapTime=Infinity,worldVisualTime=Infinity,daylightTime=Infinity;
 function frame(time) {
-  const dt = Math.min(.05, (time-last)/1000 || 0); last = time;
-  updateDaylight(game?.elapsed||0);
+  const frameSeconds=last?(time-last)/1000:0;
+  const dt=Math.min(.05,frameSeconds||0);last=time;
+  renderQuality.update(frameSeconds,mode==='playing');
+  hudTime+=dt;mapTime+=dt;worldVisualTime+=dt;daylightTime+=dt;
+  if(daylightTime>=.1) {updateDaylight(game?.elapsed||0);daylightTime=0;}
   damageFlash=Math.max(0,damageFlash-dt*2.2);
   playerHitReact=Math.max(0,playerHitReact-dt);
   $('damage-overlay').style.opacity=String(damageFlash);
@@ -1713,7 +1720,8 @@ function frame(time) {
     if (mode === 'playing' && !$('town-map').open) {
       const steps = Math.max(1, Math.ceil(dt / (1/60)));
       for (let i=0;i<steps && mode==='playing';i++) step(dt/steps);
-      updateHud();
+      if(hudTime>=.1) {updateHud();hudTime=0;}
+      if(mapTime>=.2) {renderTownMap($('radar'),false);mapTime=0;}
     }
     syncRoomState(dt);
     syncModels(mode === 'paused' || playerDeath || $('town-map').open ? 0 : dt);
@@ -1737,11 +1745,14 @@ function frame(time) {
   const offset=game?.driving||ridingVehicleId!==null ? new THREE.Vector3(11,16,11) : cameraOffset;
   camera.position.copy(cameraFocus).add(offset);
   camera.lookAt(cameraFocus);
-  if(player) houses?.update(player,OutpostGame.delta,dt,camera.position);
-  if(player) storeBuilding?.update(player,OutpostGame.delta,dt,camera.position);
-  if(player) townProps?.update(player,OutpostGame.delta,game);
-  if(game) resources?.update(game,OutpostGame.delta);
-  if(game) banditBases?.update(game.elapsed);
+  if(worldVisualTime>=1/15) {
+    const visualDt=Math.min(.1,worldVisualTime);worldVisualTime=0;
+    if(player) houses?.update(player,OutpostGame.delta,visualDt,camera.position);
+    if(player) storeBuilding?.update(player,OutpostGame.delta,visualDt,camera.position);
+    if(player) townProps?.update(player,OutpostGame.delta,game);
+    if(game) resources?.update(game,OutpostGame.delta);
+    if(game) banditBases?.update(game.elapsed);
+  }
   sun.position.set(cameraFocus.x-18,34,cameraFocus.z+12);
   sun.target.position.set(cameraFocus.x,0,cameraFocus.z);
   updateCarSparks();

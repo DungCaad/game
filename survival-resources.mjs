@@ -71,7 +71,9 @@ export function createSurvivalResources(T,scene,treeAsset,fireAsset,store,layout
   const trees=createTreeLayout(layoutOptions).map(({x,z,yaw,scale},index)=>{
     const root=new T.Group(),tilt=new T.Group();
     root.add(tilt);tilt.add(treeModels[index%treeModels.length].clone(true));root.scale.setScalar(scale);
-    root.rotation.y=yaw;scene.add(root);treeObjects.push({root,tilt,yaw});
+    root.rotation.y=yaw;scene.add(root);
+    const meshes=[];root.traverse(object=>{if(object.isMesh)meshes.push(object);});
+    treeObjects.push({root,tilt,yaw,meshes,cast:true});
     return {x,z,wall:{ax:x-.2*scale,az:z,bx:x+.2*scale,bz:z}};
   });
   const fireTemplate=centered(fireAsset,1.4,false),fireObjects=[];
@@ -97,7 +99,8 @@ export function createSurvivalResources(T,scene,treeAsset,fireAsset,store,layout
       cookingMeat.material.color.copy(rawColor).lerp(cookedColor,t);
     }
     for(let i=0;i<game.trees.length;i++) {
-      const tree=game.trees[i],{root,tilt}=treeObjects[i];
+      const tree=game.trees[i],visual=treeObjects[i],{root,tilt}=visual;
+      const dx=delta(tree.x,p.x),dz=delta(tree.z,p.z),distanceSq=dx*dx+dz*dz;
       root.position.set(p.x+delta(tree.x,p.x),0,p.z+delta(tree.z,p.z));
       const t=tree.felled?Math.min(1,(game.elapsed-tree.felledAt)/2):0;
       if(tree.felled) {
@@ -107,7 +110,14 @@ export function createSurvivalResources(T,scene,treeAsset,fireAsset,store,layout
         const shake=treeShakeAngles(game.elapsed-tree.lastHitAt,treeObjects[i].yaw,tree.hitX,tree.hitZ);
         tilt.rotation.x=shake.x;tilt.rotation.z=shake.z;
       }
-      root.visible=t<1;
+      // Distant trees are already deep in fog. Only nearby trees can cast
+      // shadows into the light's camera around the player.
+      root.visible=t<1 && distanceSq<100*100;
+      const cast=distanceSq<42*42;
+      if(cast!==visual.cast) {
+        for(const mesh of visual.meshes)mesh.castShadow=cast;
+        visual.cast=cast;
+      }
     }
     for(const fire of game.campfires) {
       let item=fireObjects[fire.id];

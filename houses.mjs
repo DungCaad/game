@@ -149,9 +149,10 @@ export function prepareHouses(THREE,gltf,scene,{layout=HOUSE_LAYOUT,regionNames=
   const instances=[],walls=[],mapShapes=[];
   for(const [x,z,yaw,scale,kind] of layout) {
     const instance=root.clone(true);instance.position.set(x,0,z);instance.rotation.y=yaw;instance.scale.setScalar(scale);
-    const roofParts=[],materials=new Map();
+    const roofParts=[],meshes=[],materials=new Map();
     instance.traverse(o=>{
       if(!o.isMesh) return;
+      meshes.push(o);
       const clone=material=>{
         const key=material.uuid;
         if(!materials.has(key)) {
@@ -166,7 +167,7 @@ export function prepareHouses(THREE,gltf,scene,{layout=HOUSE_LAYOUT,regionNames=
     });
     const doorPivots=[];
     instance.traverse(o=>{if(o.userData.doorIndex!==undefined) doorPivots[o.userData.doorIndex]=o;});
-    scene.add(instance);instances.push({object:instance,x,z,yaw,scale,kind,roofParts,doorPivots,
+    scene.add(instance);instances.push({object:instance,x,z,yaw,scale,kind,roofParts,meshes,doorPivots,
       materials:[...materials.values()],fade:1,opacity:[1,1]});
     const c=Math.cos(yaw),s=Math.sin(yaw);
     const transform=(a,b)=>[x+scale*(a*c+b*s),z+scale*(-a*s+b*c)];
@@ -221,13 +222,21 @@ export function prepareHouses(THREE,gltf,scene,{layout=HOUSE_LAYOUT,regionNames=
       }
       const target=occluded?.12:1;
       house.fade=dt>0 ? house.fade+(target-house.fade)*(1-Math.exp(-14*dt)) : target;
-      for(const entry of house.materials) {
-        const m=entry.material,fade=house.fade<.995,transparent=entry.transparent || fade;
-        if(m.transparent!==transparent) {m.transparent=transparent;m.needsUpdate=true;}
-        m.opacity=entry.opacity*(fade?house.fade:1);
-        m.depthWrite=fade?false:entry.depthWrite;
+      if(Math.abs(house.fade-target)<.001)house.fade=target;
+      if(house.lastFade!==house.fade) {
+        for(const entry of house.materials) {
+          const m=entry.material,fade=house.fade<.995,transparent=entry.transparent || fade;
+          if(m.transparent!==transparent) {m.transparent=transparent;m.needsUpdate=true;}
+          m.opacity=entry.opacity*(fade?house.fade:1);
+          m.depthWrite=fade?false:entry.depthWrite;
+        }
+        house.lastFade=house.fade;
       }
-      object.traverse(o=>{if(o.isMesh) o.castShadow=house.fade>.8;});
+      const cast=house.fade>.8;
+      if(house.lastCast!==cast) {
+        for(const mesh of house.meshes)mesh.castShadow=cast;
+        house.lastCast=cast;
+      }
       opacity.fill(inside?0:1);
       for(const {object:part} of roofParts) {
         // Invisible meshes also stop contributing to shadow maps.
