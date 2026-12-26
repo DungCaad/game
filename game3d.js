@@ -1069,7 +1069,7 @@ function input() {
 function consumeSupply(action) {
   if(mode!=='playing' || !game) return;
   const ok=game.action(action);
-  notice(ok?(action==='eat'?'Đã ăn · +35 no bụng':action==='eatMeat'?'Đã ăn thịt · +45 no bụng':'Đã uống · +40 nước'):
+  notice(ok?(action==='eat'?'Đã ăn · +35 no bụng':action==='eatMeat'?'Đã ăn thịt · +45 no bụng':'Đã uống bình nước · +40 nước'):
     action==='drink'?'Không thể uống lúc này':'Không thể ăn lúc này');
 }
 function createCampfireAhead() {
@@ -1401,7 +1401,7 @@ function step(dt) {
   if(game.repairComplete!==lastRepair) {lastRepair=game.repairComplete;notice('Đã sửa xe · +35 độ bền');}
   if(game.lootResult && game.lootResult.id!==lastLoot) {
     lastLoot=game.lootResult.id;
-    const labels={ammo:'Đạn dự trữ',akAmmo:'Đạn AK',sniperAmmo:'Đạn súng tỉa',shotgunAmmo:'Đạn shotgun',medkit:'Túi cứu thương',fuel:'Can xăng xe',repair:'Bộ sửa xe',sawFuel:'Can nhiên liệu cưa',shovel:'Xẻng',clothBag:'Túi vải',axe:'Rìu',food:'Lương thực',water:'Nước uống',rawMeat:'Thịt hươu sống',weaponPickup:'Súng '+(game.lootResult.tool==='ak'?'AK':'tỉa'),weapon:'Sửa lại '+({gun:'súng',pickaxe:'cuốc chim',light:'đuốc',chainsaw:'cưa máy',shotgun:'shotgun'}[game.lootResult.tool]||'vũ khí')};
+    const labels={ammo:'Đạn dự trữ',akAmmo:'Đạn AK',sniperAmmo:'Đạn súng tỉa',shotgunAmmo:'Đạn shotgun',medkit:'Túi cứu thương',fuel:'Can xăng xe',repair:'Bộ sửa xe',sawFuel:'Can nhiên liệu cưa',shovel:'Xẻng',clothBag:'Túi vải',axe:'Rìu',food:'Lương thực',water:'Bình nước',rawMeat:'Thịt hươu sống',weaponPickup:'Súng '+(game.lootResult.tool==='ak'?'AK':'tỉa'),weapon:'Sửa lại '+({gun:'súng',pickaxe:'cuốc chim',light:'đuốc',chainsaw:'cưa máy',shotgun:'shotgun'}[game.lootResult.tool]||'vũ khí')};
     const result=game.lootResult;
     notice(result.kind==='empty'?'Không tìm thấy đồ dùng được':'Nhặt được · '+labels[result.kind]+' ×'+result.amount);
   }

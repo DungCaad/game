@@ -49,7 +49,7 @@
         </div>
         <div class="survival-row water-row">
           <div><small>NƯỚC</small><span class="meter" id="water-meter" role="progressbar" aria-label="Nước" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="water-bar"></b></span></div>
-          <button id="drink-water" type="button" title="Uống · X">X · <span id="water-count">2</span></button>
+          <button id="drink-water" type="button" title="Uống bình nước · X" aria-label="Uống bình nước, phím X">X · Bình <span id="water-count">2</span></button>
         </div>
         <div id="meat-status" hidden>
           <small id="meat-count"></small>
@@ -154,7 +154,7 @@
     </div>
   </dialog>
   <dialog id="guide">
-    <h2>Hướng dẫn sinh tồn</h2><p>Đến gần hươu đã chết và nhấn Q để lấy thịt. Đứng gần lửa trại, nhấn C để nướng trong 4 giây. Nhấn V để ăn thịt chín. Di chuyển sẽ hủy nướng.</p><p>Nhấn Z để ăn và X để uống. Lục tủ hàng để tìm lương thực và nước. Mỗi 5 zombie bị hạ cũng cho thêm một phần ăn và một chai nước. Khi hết no bụng hoặc nước, sức khỏe giảm dần.</p>
+    <h2>Hướng dẫn sinh tồn</h2><p>Đến gần hươu đã chết và nhấn Q để lấy thịt. Đứng gần lửa trại, nhấn C để nướng trong 4 giây. Nhấn V để ăn thịt chín. Di chuyển sẽ hủy nướng.</p><p>Nhấn Z để ăn và X để uống bình nước (hồi 40 nước). Lục tủ hàng để tìm lương thực và bình nước. Mỗi 5 zombie bị hạ cũng cho thêm một phần ăn và một bình nước. Khi hết no bụng hoặc nước, sức khỏe giảm dần.</p>
     <p>Ban ngày kéo dài 60 giây, ban đêm 90 giây. Zombie chỉ xuất hiện vào ban đêm. Zombie còn sống sẽ tiếp tục đuổi bạn khi trời sáng.</p>
     <p>Các toán cướp có 4–8 người, mang súng ngắn, súng trường, shotgun, rìu, gậy hoặc dao. Mỗi toán luôn có ít nhất một tên cầm súng trường, một tên cầm rìu và một tên cầm shotgun. Chúng đóng trại quanh bản đồ, có hàng rào, lều và tháp canh. Chúng nhìn thấy bạn ở phía trước trong 10 m, phía sau trong 2 m. Người phát hiện sẽ hô “Có người!” và đồng bọn trong phạm vi 5 m truyền tiếp cảnh báo. Chúng đuổi và tấn công, rồi bỏ cuộc khi bạn cách xa hơn 50 m. Một số tên có thể cướp xe và lái đuổi theo.</p>
     <p>Độ bền vật phẩm hiển thị bằng vạch nhỏ dưới ô trên thanh đồ. Súng giảm độ bền mỗi phát, đồ cận chiến theo lần đánh, cưa máy theo thời gian sử dụng. Khi hết độ bền, lục xác để tìm đồ sửa hoặc thay thế.</p>
@@ -205,6 +205,6 @@
       if (event.target?.id === 'game-module' || event.filename?.includes('/game3d.js')) showGameStartupError();
     }, true);
   </script>
-  <script id="game-module" type="module" src="./game3d.js?v=raider-dodge-1" onerror="showGameStartupError()"></script>
+  <script id="game-module" type="module" src="./game3d.js?v=water-bottle-loot-1" onerror="showGameStartupError()"></script>
 </body>
 </html>
