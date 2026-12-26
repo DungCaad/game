@@ -175,7 +175,7 @@ function shadows(object, cast, receive) {
 let survivorTemplate, survivorClips = [], zombieTemplates = [], zombieClips = [], vehicle,carTemplate,explosionAsset;
 const vehicleVisuals=[];
 let houses;
-let equipmentPack, shotgunAsset, akAsset, sniperAsset, equipment, selected=0, damageFlash=0;
+let equipmentPack, shotgunAsset, akAsset, sniperAsset, equipment, selected=0, damageFlash=0,playerHitReact=0;
 let aimBlend=0,flashLeft=0,lastFlash=0,lootBlend=0,lootDirX=0,lootDirZ=1,lootReach=.85,lastLoot=0;
 let healBlend=0,lastHealComplete=0,lastHealInterrupted=0;
 let consumeAnimation=null,consumeBlend=0,consumeKind=null;
@@ -358,7 +358,8 @@ function createRemotePlayer(state) {
   model.position.set(state.x,0,state.z);model.visible=true;
   scene.add(model);
   const remote={id:state.id,model,mixer,equipment:equipmentModel,action:null,x:state.x,z:state.z,yaw:state.yaw||0,
-    moving:false,firing:!!state.firing,item:state.item||0,dead:false,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1,consume:state.consume||null,melee:null};
+    moving:false,firing:!!state.firing,item:state.item||0,dead:false,hp:state.hp??100,hitReact:0,deathAge:null,
+    deathYaw:state.yaw||0,lastShot:state.shot,aimX:state.aimX||0,aimZ:state.aimZ||1,consume:state.consume||null,melee:null};
   remote.action=animateClip(mixer,survivorClips,'idle');if(remote.action) remote.action.play();
   remotePlayers.set(state.id,remote);return remote;
 }
@@ -380,10 +381,22 @@ function applyRemoteState(state) {
   }
   if(remote.model.parent!==scene)scene.add(remote.model);
   remote.model.visible=true;
+  const previousHp=remote.hp??100,nextHp=Number.isFinite(state.hp)?state.hp:(state.dead?0:previousHp);
+  if(nextHp<previousHp) {remote.hitReact=.28;audio.play('hurt',.55,.3);}
+  if(nextHp<=0&&!remote.dead) {
+    remote.deathAge=0;remote.deathYaw=remote.yaw;
+    remote.deathBlood=new THREE.Mesh(bloodShapes[0],bloodMaterial);
+    remote.deathBlood.position.set(state.x+Math.sin(remote.deathYaw)*.55,.018,state.z+Math.cos(remote.deathYaw)*.55);
+    remote.deathBlood.rotation.y=remote.deathYaw;scene.add(remote.deathBlood);
+  } else if(nextHp>0&&remote.dead) {
+    remote.deathAge=null;
+    if(remote.deathBlood)scene.remove(remote.deathBlood);
+    remote.deathBlood=null;
+  }
   if(remote.lastShot!==undefined && state.shot!==remote.lastShot && pvpEnabled) applyPvpHit(remote,state);
   remote.lastShot=state.shot;remote.aimX=state.aimX||remote.aimX;remote.aimZ=state.aimZ||remote.aimZ;
   remote.name=state.name;remote.targetX=state.x;remote.targetZ=state.z;remote.targetYaw=state.yaw||0;
-  remote.moving=!!state.moving;remote.firing=!!state.firing;remote.dead=!!state.dead;
+  remote.moving=!!state.moving;remote.firing=!!state.firing;remote.dead=!!state.dead||nextHp<=0;remote.hp=nextHp;
   remote.melee=state.melee&&['hands','pickaxe','shovel','light','axe'].includes(state.melee.item)?state.melee:null;
   remote.consume=state.consume && ['eat','drink'].includes(state.consume.kind)?state.consume:null;
   remote.equipment.setConsumable(remote.consume?.kind||null);
@@ -419,6 +432,7 @@ function applyPvpHit(remote,state) {
   }
   if(!damage) return;
   player.hp=Math.max(0,player.hp-damage);damageFlash=1;
+  playerHitReact=.28;
   if(game.healing){game.healing=null;game.healInterrupted++;}
   audio.play('hurt',.85,.3);notice('Bị người chơi bắn trúng · -'+damage+' máu');
 }
@@ -480,6 +494,7 @@ function removeRemotePlayer(id) {
   pendingRemoteStates.delete(id);
   const remote=remotePlayers.get(id);if(!remote)return;
   scene.remove(remote.model);remote.mixer.stopAllAction();remotePlayers.delete(id);
+  if(remote.deathBlood)scene.remove(remote.deathBlood);
 }
 function updateMobilePlayerCount(count) {
   $('mobile-players').textContent=String(count);
@@ -614,7 +629,7 @@ function applyRoomDamage(amount) {
   if(!game || !player || player.hp<=0)return;
   player.hp=Math.max(0,player.hp-amount);damageFlash=1;
   if(game.healing){game.healing=null;game.healInterrupted++;}
-  audio.play('hurt',.85,.3);notice('Bị tấn công · -'+amount+' máu');
+  playerHitReact=.28;audio.play('hurt',.85,.3);notice('Bị tấn công · -'+amount+' máu');
 }
 const playerMarker = new THREE.Mesh(
   new THREE.RingGeometry(.36,.43,32),
@@ -725,18 +740,36 @@ function syncModels(dt) {
       remote.z=near(remote.z,player.z)+(near(remote.targetZ,player.z)-near(remote.z,player.z))*Math.min(1,dt*12);
       remote.yaw+=(Math.atan2(Math.sin(remote.targetYaw-remote.yaw),Math.cos(remote.targetYaw-remote.yaw)))*Math.min(1,dt*14);
     }
-    remote.model.position.set(remote.x,0,remote.z);remote.model.rotation.y=remote.yaw;
+    if(remote.dead) {
+      remote.deathAge=(remote.deathAge??0)+dt;
+      const fall=smoothStep(remote.deathAge/.65);
+      remote.model.visible=remote.deathAge<60;
+      remote.model.position.set(remote.x,.22*fall,remote.z);
+      remote.model.rotation.set(fall*1.48,remote.deathYaw,0,'YXZ');
+      if(remote.deathBlood) {
+        remote.deathBlood.visible=remote.deathAge<60;
+        const scale=Math.max(.01,smoothStep((remote.deathAge+.06)/.5)*Math.min(1,(60-remote.deathAge)/2));
+        remote.deathBlood.scale.set(scale,1,scale);
+      }
+      remote.equipment.setStowed(true);
+      continue;
+    }
+    remote.model.visible=true;
+    remote.model.position.set(remote.x,0,remote.z);
+    remote.hitReact=Math.max(0,remote.hitReact-dt);
+    const recoil=remote.hitReact>0?Math.sin((1-remote.hitReact/.28)*Math.PI)*.16:0;
+    remote.model.rotation.set(-recoil,remote.yaw,0,'YXZ');
     const clip=animateClip(remote.mixer,survivorClips,remote.moving?'jog':'idle');
     if(clip && clip!==remote.action){remote.action?.fadeOut(.16);clip.reset().fadeIn(.16).play();remote.action=clip;}
     if(clip && remote.moving)clip.timeScale=1;
     remote.mixer.update(dt);
     remote.equipment.restorePose();remote.equipment.poseGrip();
-    if(remote.consume && !remote.dead) {
+    if(remote.consume) {
       remote.equipment.setStowed(true);
       remote.equipment.poseConsume(remote.aimX,remote.aimZ,1,remote.consume.elapsed,remote.consume.kind);
     } else {
       remote.equipment.setStowed(false);
-      if(remote.melee&&!remote.dead)remote.equipment.poseStrike(remote.melee);
+      if(remote.melee)remote.equipment.poseStrike(remote.melee);
       else if(remote.firing && (remote.item===1||remote.item===6)) {
         if(remote.item===6)remote.equipment.poseShotgun(remote.aimX,remote.aimZ,1);
         else remote.equipment.poseAim(remote.aimX,remote.aimZ,1);
@@ -767,6 +800,7 @@ function syncModels(dt) {
     !hasPointer && moving && !firing ? Math.atan2(walkX,walkZ) : Math.atan2(player.aimX,player.aimZ);
   const turn=Math.atan2(Math.sin(facing-hero.rotation.y),Math.cos(facing-hero.rotation.y));
   hero.rotation.y+=(firing || attack ? turn : turn*(1-Math.exp(-24*dt)));
+  hero.rotation.x=playerHitReact>0?-Math.sin((1-playerHitReact/.28)*Math.PI)*.16:0;
   const next=animateClip(heroMixer,survivorClips,moving?'jog':'idle');
   const forwardSpeed=walkX*Math.sin(hero.rotation.y)+walkZ*Math.cos(hero.rotation.y);
   backpedalling=moving && (backpedalling?forwardSpeed<-.15:forwardSpeed<-.4);
@@ -1529,7 +1563,7 @@ function step(dt) {
     notice(result.kind==='empty'?'Không tìm thấy đồ dùng được':'Nhặt được · '+labels[result.kind]+' ×'+result.amount);
   }
   if(game.driving && game.car.hp<=0) {exitVehicle();notice('Xe đã hỏng · Nhấn F để sửa');}
-  if(player.hp<previousHp) damageFlash=1;
+  if(player.hp<previousHp) {damageFlash=1;playerHitReact=.28;}
   if(game.phase==='ended') beginPlayerDeath();
 }
 let audioGame=null,audioState=null,zombieSoundWait=0;
@@ -1576,6 +1610,7 @@ function frame(time) {
   const dt = Math.min(.05, (time-last)/1000 || 0); last = time;
   updateDaylight(game?.elapsed||0);
   damageFlash=Math.max(0,damageFlash-dt*2.2);
+  playerHitReact=Math.max(0,playerHitReact-dt);
   $('damage-overlay').style.opacity=String(damageFlash);
   if(playerDeath && (mode==='dying' || mode==='ended')) {
     playerDeath.age+=dt;
