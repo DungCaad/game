@@ -111,7 +111,7 @@ h1 em{font-style:normal;color:#e43129}
 #hotbar [data-slot="1"]::before{background-image:url("./assets/hotbar/gun.png")}
 #hotbar [data-slot="2"]::before{background-image:url("./assets/hotbar/pickaxe.png")}
 #hotbar [data-slot="3"]::before{background-image:url("./assets/hotbar/shovel.png")}
-#hotbar [data-slot="4"]::before{background-image:url("./assets/hotbar/light.png")}
+#hotbar [data-slot="4"]::before{background-image:url("./assets/hotbar/torch.svg")}
 #hotbar [data-slot="5"]::before{background-image:url("./assets/hotbar/chainsaw.png")}
 #hotbar [data-slot="6"]::before{background-image:url("./assets/hotbar/shotgun.png")}
 #hotbar [data-slot="7"]::before{background-image:url("./assets/hotbar/axe.png")}
