@@ -11,6 +11,9 @@ GLB_MAGIC = 0x46546C67
 JSON_CHUNK = 0x4E4F534A
 BIN_CHUNK = 0x004E4942
 MAX_TEXTURE_EDGE = 1536
+WEAPON_TEXTURE_EDGE = 512
+WEAPON_MODELS = {"weapons.glb", "simple_old_shotgun.glb", "ak-47.glb", "sniper.glb"}
+SMALL_PROP_MODELS = {"source_engine_street_objects.glb"}
 
 
 def align4(data):
@@ -64,6 +67,10 @@ def pack_glb(path):
         if index in texture_images and texture_images[index] is not None
     }
 
+    is_weapon = path.parent.name == "weapons" and path.name in WEAPON_MODELS
+    is_small_prop = path.parent.name == "map" and path.name in SMALL_PROP_MODELS
+    texture_edge = WEAPON_TEXTURE_EDGE if is_weapon or is_small_prop else MAX_TEXTURE_EDGE
+    jpeg_quality = 68 if is_weapon or is_small_prop else 87
     replacements = {}
     optimized_bytes = 0
     for image_index, image in enumerate(images):
@@ -79,8 +86,8 @@ def pack_glb(path):
             source = Image.open(io.BytesIO(encoded))
             source.load()
             original_width, original_height = source.size
-            if max(source.size) > MAX_TEXTURE_EDGE:
-                scale = MAX_TEXTURE_EDGE / max(source.size)
+            if max(source.size) > texture_edge:
+                scale = texture_edge / max(source.size)
                 source = source.resize((max(1, round(source.width * scale)),
                                         max(1, round(source.height * scale))), Image.Resampling.LANCZOS)
 
@@ -91,7 +98,7 @@ def pack_glb(path):
 
             output = io.BytesIO()
             if use_jpeg:
-                source.convert("RGB").save(output, format="JPEG", quality=87, optimize=True)
+                source.convert("RGB").save(output, format="JPEG", quality=jpeg_quality, optimize=True)
                 image["mimeType"] = "image/jpeg"
             else:
                 if source.mode not in ("RGB", "RGBA", "L", "LA"):
