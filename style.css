@@ -96,7 +96,7 @@ h1 em{font-style:normal;color:#e43129}
 .hud-box strong{font-size:18px;letter-spacing:0;display:block;margin:3px 0;font-variant-numeric:tabular-nums}
 .hud-box .meter{margin-top:4px}
 #health-status{min-width:150px}
-#health-meter{height:14px;border-radius:4px;margin-top:7px;background:#354545}
+#health-meter{flex:1;min-width:0;height:14px;border-radius:4px;margin-top:7px;background:#354545}
 #health-meter b{border-radius:4px}
 .health-line{display:flex;align-items:center;gap:8px}
 #use-medkit{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;border:1px solid #64795a;border-radius:4px;background:#263b32;color:#c9f48e;padding:4px 7px;font-size:12px;font-weight:800;white-space:nowrap}
