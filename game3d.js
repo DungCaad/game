@@ -181,7 +181,7 @@ function shadows(object, cast, receive) {
 let survivorTemplate, survivorClips = [], zombieTemplates = [], zombieClips = [], vehicle,carTemplate,explosionAsset;
 const vehicleVisuals=[];
 let houses;
-let equipmentPack, shotgunAsset, equipment, selected=0, damageFlash=0;
+let equipmentPack, shotgunAsset, akAsset, sniperAsset, equipment, selected=0, damageFlash=0;
 let aimBlend=0,flashLeft=0,lastFlash=0,lootBlend=0,lootDirX=0,lootDirZ=1,lootReach=.85,lastLoot=0;
 let healBlend=0,lastHealComplete=0,lastHealInterrupted=0;
 let craftBlend=0,digBlend=0,cookBlend=0,lastDig={aimX:0,aimZ:1,progress:0};
@@ -237,6 +237,9 @@ function loadDeferredVisuals() {
   if(!loaded || deferredVisualsStarted) return;
   deferredVisualsStarted=true;
   setTimeout(async()=>{
+    [akAsset,sniperAsset]=await Promise.all(['weapons/ak-47.glb','weapons/sniper.glb'].map(loadBackgroundAsset));
+    if(akAsset) {equipment?.setWeaponAsset('ak',akAsset);for(const remote of remotePlayers.values())remote.equipment.setWeaponAsset('ak',akAsset);}
+    if(sniperAsset) {equipment?.setWeaponAsset('sniper',sniperAsset);for(const remote of remotePlayers.values())remote.equipment.setWeaponAsset('sniper',sniperAsset);}
     const explosion=await loadBackgroundAsset('car/explosion.glb');
     if(explosion) {
       explosionAsset=explosion;
@@ -349,7 +352,7 @@ function makeEnemyItem(enemy) {
 function createRemotePlayer(state) {
   const model=cloneSkeleton(survivorTemplate);
   const mixer=new THREE.AnimationMixer(model);
-  const equipmentModel=createEquipment(model,equipmentPack,shotgunAsset,flameFactory);
+  const equipmentModel=createEquipment(model,equipmentPack,shotgunAsset,flameFactory,{ak:akAsset,sniper:sniperAsset});
   equipmentModel.select(ITEMS[state.item||0]);
   const nameCanvas=document.createElement('canvas');nameCanvas.width=256;nameCanvas.height=64;
   const ctx=nameCanvas.getContext('2d');ctx.fillStyle='rgba(12,23,22,.82)';ctx.beginPath();ctx.roundRect(4,8,248,48,12);ctx.fill();
@@ -375,9 +378,9 @@ function applyRemoteState(state) {
   if(remote.item!==state.item){remote.item=state.item;remote.equipment.select(ITEMS[state.item]||ITEMS[0]);}
 }
 function applyPvpHit(remote,state) {
-  if(!game || !player || player.hp<=0 || remote.dead || !['gun','shotgun'].includes(ITEMS[state.item])) return;
+  if(!game || !player || player.hp<=0 || remote.dead || !['gun','shotgun','ak','sniper'].includes(ITEMS[state.item])) return;
   const sx=remote.x,sz=remote.z,dx=OutpostGame.delta(player.x,sx),dz=OutpostGame.delta(player.z,sz);
-  const distance=Math.hypot(dx,dz),range=state.item===6?22*.8/3:22*.8;
+  const weapon=ITEMS[state.item],distance=Math.hypot(dx,dz),range=weapon==='shotgun'?22*.8/3:weapon==='sniper'?115:weapon==='ak'?65:22*.8;
   if(distance<.05 || distance>range) return;
   const ax=state.aimX,az=state.aimZ,projection=dx*ax+dz*az;
   if(projection<=0 || projection>range || game.blocked(sx,1.1,sz,dx,dz)) return;
@@ -389,8 +392,9 @@ function applyPvpHit(remote,state) {
     if(obstacle && game.doorDistance(point,obstacle)<=(obstacle.streetProp?obstacle.radius+.06:obstacle.maxHp===80?.28:.09)) return;
   }
   let damage=0;
-  if(state.item===1) {
-    const side=Math.abs(dx*az-dz*ax);if(side<=.48) damage=8;
+  if(state.item===1 || weapon==='ak' || weapon==='sniper') {
+    const side=Math.abs(dx*az-dz*ax),tolerance=weapon==='sniper'?.28:.48;
+    if(side<=tolerance) damage=weapon==='sniper'?72:weapon==='ak'?14:8;
   } else {
     for(let pellet=0;pellet<7;pellet++) {
       const angle=(pellet/6-.5)*.28,ca=Math.cos(angle),sa=Math.sin(angle);
@@ -565,7 +569,7 @@ function createGame() {
   for (const s of shots.values()) scene.remove(s);
   enemies.clear(); shots.clear(); corpses.clear(); stains.clear();bloodBursts.clear();
   hero = cloneSkeleton(survivorTemplate);
-  equipment=createEquipment(hero,equipmentPack,shotgunAsset,flameFactory);
+  equipment=createEquipment(hero,equipmentPack,shotgunAsset,flameFactory,{ak:akAsset,sniper:sniperAsset});
   if(selected===3) selectItem(0);
   equipment.select(ITEMS[selected]);
   scene.add(hero);
@@ -665,7 +669,7 @@ function syncModels(dt) {
   directionalSteps?.restore();
   heroMixer.update(dt);
   directionalSteps?.pose(walkX,walkZ,hero.rotation.y,dt);
-  const aiming=firing && (selected===1 || selected===6) && !game.reload && !game.shotgunReload && !game.looting && !game.repairing && !game.driving && mode==='playing';
+  const aiming=firing && [1,6,8,9].includes(selected) && !game.reload && !game.shotgunReload && !game.akReload && !game.sniperReload && !game.looting && !game.repairing && !game.driving && mode==='playing';
   aimBlend=THREE.MathUtils.clamp(aimBlend+(aiming?dt*9:-dt*5),0,1);
   equipment?.setStowed(!!game.carriedBag || cookBlend>.03 || craftWeight>.03 || !!game.crafting || lootWeight>.03 || !!game.looting || healWeight>.03 || !!game.healing || repairBlend>.03 || !!game.repairing);
   if(game.carriedBag) equipment?.poseBag(player.aimX,player.aimZ);
@@ -681,8 +685,12 @@ function syncModels(dt) {
   }
   else if(repairWeight>0) equipment?.poseRepair(repairDirX,repairDirZ,repairWeight,game.elapsed,repairReach);
   else if(lootWeight>0) equipment?.poseLoot(lootDirX,lootDirZ,lootWeight,game.elapsed,lootReach);
-  else if(selected===6 && game.shotgunReload>0) equipment?.poseReload(player.aimX,player.aimZ,1-game.shotgunReload/2.4);
-  else if(selected===6 && aimBlend>0) equipment?.poseShotgun(player.aimX,player.aimZ,smoothStep(aimBlend));
+  else if([6,8,9].includes(selected) && (game.shotgunReload>0 || game.akReload>0 || game.sniperReload>0)) {
+    const reload=selected===6?game.shotgunReload:selected===8?game.akReload:game.sniperReload;
+    const duration=selected===6?2.4:selected===8?2.1:2.8;
+    equipment?.poseReload(player.aimX,player.aimZ,1-reload/duration);
+  }
+  else if([6,8,9].includes(selected) && aimBlend>0) equipment?.poseShotgun(player.aimX,player.aimZ,smoothStep(aimBlend));
   else if(selected===5) {
     if(game.sawReload>0) equipment?.poseReload(player.aimX,player.aimZ,1-game.sawReload/1.8);
     else equipment?.poseSaw(player.aimX,player.aimZ,game.sawRunning?1:.82,game.sawRunning,game.elapsed);
@@ -715,7 +723,7 @@ function syncModels(dt) {
   else flashLeft=Math.max(0,flashLeft-dt);
   shotgunKick=Math.max(0,shotgunKick-dt*5);
   if(selected===6 && shotgunKick>0 && !game.repairing && !game.looting) hero.rotation.y+=Math.sin(shotgunKick*Math.PI)*.018;
-  const muzzle=flashLeft>0 && (selected===1 || selected===6) ? equipment?.getMuzzle() : null;
+  const muzzle=flashLeft>0 && [1,6,8,9].includes(selected) ? equipment?.getMuzzle() : null;
   muzzleFlash.visible=!!muzzle;
   if(muzzle) {
     muzzleFlash.position.copy(muzzle.position);muzzleFlash.quaternion.copy(muzzle.rotation);
@@ -1042,9 +1050,9 @@ function input() {
       if (dist < closest) { closest = dist; ax = near(e.x,player.x); az = near(e.z,player.z); }
     }
   }
-  const muzzle=firing && (selected===1 || selected===6) && aimBlend>=.9 ? equipment?.getMuzzle()?.position : null;
+  const muzzle=firing && [1,6,8,9].includes(selected) && aimBlend>=.9 ? equipment?.getMuzzle()?.position : null;
   game.setInput({ x: game.driving?0:moveX, z: game.driving?0:moveZ,
-    aimX:ax,aimZ:az,muzzle,firing:firing&&!game.carriedBag&&!game.driving&&!game.looting&&!game.repairing&&repairBlend<.03&&lootBlend<.03&&((selected!==1&&selected!==6)||!!muzzle),item:ITEMS[selected] });
+    aimX:ax,aimZ:az,muzzle,firing:firing&&!game.carriedBag&&!game.driving&&!game.looting&&!game.repairing&&repairBlend<.03&&lootBlend<.03&&(![1,6,8,9].includes(selected)||!!muzzle),item:ITEMS[selected] });
 }
 function consumeSupply(action) {
   if(mode!=='playing' || !game) return;
@@ -1067,6 +1075,8 @@ function activateHotbarAction(slot) {
   input();firing=false;
   if(slot===1) notice(game.action('reload')?'Đang nạp súng lục':'Không thể nạp · kiểm tra đạn dự trữ');
   else if(slot===6) notice(game.action('shotgunReload')?'Đang nạp shotgun':'Không thể nạp · kiểm tra đạn dự trữ');
+  else if(slot===8) notice(game.action('akReload')?'Đang nạp AK':'Không thể nạp · kiểm tra đạn dự trữ');
+  else if(slot===9) notice(game.action('sniperReload')?'Đang nạp súng tỉa':'Không thể nạp · kiểm tra đạn dự trữ');
   else if(slot===3) notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags||!game.sand?'Cần túi vải và cát':'Không thể làm bao lúc này');
   else if(slot===7) createCampfireAhead();
 }
@@ -1196,10 +1206,13 @@ window.addEventListener('keydown', e => {
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (!e.repeat) {
-    if (/^Digit[1-8]$/.test(e.code)) selectItem(Number(e.code.slice(-1))-1);
+    if (/^Digit[1-9]$/.test(e.code)) selectItem(Number(e.code.slice(-1))-1);
+    if (e.code==='Digit0') selectItem(9);
     if (e.code === 'KeyR' && selected===1 && game.action('reload')) notice('Đang nạp năng lượng');
     if(e.code==='KeyR' && selected===5) notice(game.action('sawReload')?'Đang châm nhiên liệu':'Không thể châm nhiên liệu');
     if(e.code==='KeyR' && selected===6) notice(game.action('shotgunReload')?'Đang nạp shotgun':'Không thể nạp shotgun');
+    if(e.code==='KeyR' && selected===8) notice(game.action('akReload')?'Đang nạp AK':'Không thể nạp AK');
+    if(e.code==='KeyR' && selected===9) notice(game.action('sniperReload')?'Đang nạp súng tỉa':'Không thể nạp súng tỉa');
     if(e.code==='KeyR' && selected===3) {
       input();firing=false;
       notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags || !game.sand ? 'Cần túi vải và cát' : 'Không thể làm bao lúc này');
@@ -1331,6 +1344,10 @@ function updateHud() {
   $('shotgun-status').hidden=selected!==6;
   $('shotgun-ammo').textContent=game.shotgunReload>0?'Đang nạp':game.shotgunAmmo+' / '+game.shotgunReserve;
   $('shotgun-slot-count').textContent=game.shotgunReload>0?'Đang nạp':game.shotgunAmmo+' / '+game.shotgunReserve;
+  $('ak-slot-count').textContent=game.akReload>0?'Đang nạp':game.akAmmo+' / '+game.akReserve;
+  $('sniper-slot-count').textContent=game.sniperReload>0?'Đang nạp':game.sniperAmmo+' / '+game.sniperReserve;
+  const skyChange=Math.ceil(clock.remaining);
+  $('mobile-survived').textContent=Math.floor(skyChange/60)+':'+String(Math.floor(skyChange%60)).padStart(2,'0');
   $('medkits').textContent=player.medkits;
   $('medkit-button-count').textContent=player.medkits;
   $('use-medkit').disabled=player.medkits<=0&&!game.healing;

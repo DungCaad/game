@@ -131,7 +131,7 @@ h1 em{font-style:normal;color:#e43129}
 @media(max-width:600px){#car-status{right:10px;bottom:170px;width:150px}}
 #damage-overlay{position:fixed;inset:0;z-index:12;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(190,0,0,.08) 20%,rgba(220,0,0,.3) 58%,rgba(210,0,0,.85) 100%)}
 #hotbar{position:absolute;z-index:4;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:5px;padding:5px;background:#13201edb;border:1px solid #43534a;border-radius:9px}
-#hotbar::before{content:"CUỘN CHUỘT / 1–8";position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:1px;color:#d1dfcf;white-space:nowrap;text-shadow:0 1px 3px #17231a;pointer-events:none}
+#hotbar::before{content:"CUỘN CHUỘT / 1–0";position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:1px;color:#d1dfcf;white-space:nowrap;text-shadow:0 1px 3px #17231a;pointer-events:none}
 #hotbar button{position:relative;width:68px;height:64px;padding:5px 3px 3px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;border:1px solid #405049;border-radius:5px;background:#23332e;color:#b9c7bb}
 #hotbar button.selected{border-color:var(--accent);background:#422426;color:#ff7169;box-shadow:inset 0 0 0 1px #e33b3560}
 #hotbar button kbd{position:absolute;top:2px;left:2px;font-size:8px;padding:1px 3px}
@@ -145,9 +145,11 @@ h1 em{font-style:normal;color:#e43129}
 #hotbar [data-slot="5"]::before{background-image:url("./assets/hotbar/chainsaw.png")}
 #hotbar [data-slot="6"]::before{background-image:url("./assets/hotbar/shotgun.png")}
 #hotbar [data-slot="7"]::before{background-image:url("./assets/hotbar/axe.png")}
+#hotbar [data-slot="8"]::before{background-image:url("./assets/hotbar/ak.svg")}
+#hotbar [data-slot="9"]::before{background-image:url("./assets/hotbar/sniper.svg")}
 #hotbar button span{font-size:9px;font-weight:700;white-space:nowrap}
 #hotbar button .slot-count{position:absolute;z-index:1;top:2px;right:3px;padding:1px 3px;border:1px solid #607268;border-radius:3px;background:#14211ee8;color:#e2eddd;font-size:8px;line-height:1.15;font-variant-numeric:tabular-nums}
-@media(max-width:600px){#hotbar button{width:clamp(32px,11vw,55px);height:49px}#hotbar button::before{width:90%;height:27px}#hotbar{gap:3px}}
+@media(max-width:600px){#hotbar{max-width:calc(100vw - 8px);overflow-x:auto;scrollbar-width:none;box-sizing:border-box}#hotbar::-webkit-scrollbar{display:none}#hotbar button{flex:0 0 clamp(32px,10vw,48px);width:clamp(32px,10vw,48px);height:49px}#hotbar button::before{width:90%;height:27px}#hotbar{gap:3px}}
 kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#233235;border-radius:4px;color:#dce9df;font:700 10px "Segoe UI",sans-serif;margin-right:3px}
 .sound-btn{padding:9px 12px;white-space:nowrap;letter-spacing:.2px;font-size:12px}
 #guide{max-width:min(440px,90vw);border:1px solid #486053;border-radius:12px;background:#182625;color:var(--ink);padding:24px;line-height:1.55}

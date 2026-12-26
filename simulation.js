@@ -13,7 +13,7 @@ function doorPoint(p,d) {
 }
 const CAR_HALF_WIDTH=.84,CAR_HALF_LENGTH=2.3;
 const CAR_HEIGHT=1.85;
-const TOOL_DURABILITY={axe:60,shovel:30,gun:300,pickaxe:120,light:80,chainsaw:180,shotgun:180};
+const TOOL_DURABILITY={axe:60,shovel:30,gun:300,pickaxe:120,light:80,chainsaw:180,shotgun:180,ak:420,sniper:240};
 const PISTOL_MAGAZINE=10,PLAYER_BULLET_SPEED=22,PISTOL_RANGE=PLAYER_BULLET_SPEED*.8,SHOTGUN_RANGE=PISTOL_RANGE/3;
 const DEFAULT_RAIDER_BASES=[[-100,-70],[100,-55],[-100,25],[100,75],[10,-90],[10,100]];
 const RAIDER_WEAPONS=[
@@ -205,6 +205,8 @@ class Game {
     this.repairing=null;this.repairComplete=0;
     this.sawFuel=SAW_TANK;this.sawCans=1;this.sawReload=0;this.sawRunning=false;this.sawHitClock=0;
     this.shotgunAmmo=6;this.shotgunReserve=18;this.shotgunReload=0;this.shotgunCooldown=0;
+    this.akAmmo=30;this.akReserve=90;this.akReload=0;this.akCooldown=0;this.akSpread=0;
+    this.sniperAmmo=3;this.sniperReserve=12;this.sniperReload=0;this.sniperCooldown=0;
     this.driving=false;
     this.cars=cars.map(([x,z,yaw],id)=>({id,x,z,yaw,hp:100,fuel:100,repairKits:2,fuelCans:2,exploded:false,explosion:null}));
     this.car=this.cars[0];
@@ -839,6 +841,12 @@ class Game {
     if(action==='shotgunReload' && !this.shotgunReload && !this.looting && !this.repairing && !this.driving && this.shotgunAmmo<6 && this.shotgunReserve>0) {
       this.shotgunReload=2.4;return true;
     }
+    if(action==='akReload' && !this.akReload && !this.looting && !this.repairing && !this.driving && this.akAmmo<30 && this.akReserve>0) {
+      this.akReload=2.1;return true;
+    }
+    if(action==='sniperReload' && !this.sniperReload && !this.looting && !this.repairing && !this.driving && this.sniperAmmo<3 && this.sniperReserve>0) {
+      this.sniperReload=2.8;return true;
+    }
     if(action==='heal' && this.healing){this.healing=null;return true;}
     if(action==='heal' && p.medkits>0 && p.hp<100 && !this.driving && !this.looting && !this.repairing &&
       !this.melee && !this.digging && !this.crafting && !this.cooking) {
@@ -1212,6 +1220,18 @@ class Game {
       }
     }
     this.shotgunCooldown=Math.max(0,this.shotgunCooldown-dt);
+    this.akCooldown=Math.max(0,this.akCooldown-dt);this.akSpread=Math.max(0,this.akSpread-dt*.58);
+    this.sniperCooldown=Math.max(0,this.sniperCooldown-dt);
+    for(const weapon of ['ak','sniper']) {
+      const reloadField=weapon+'Reload',ammoField=weapon+'Ammo',reserveField=weapon+'Reserve',magazine=weapon==='ak'?30:3;
+      if(this[reloadField]<=0)continue;
+      if(input.item!==weapon || this.driving || this.looting || this.repairing) {this[reloadField]=0;continue;}
+      this[reloadField]-=dt;
+      if(this[reloadField]<=0) {
+        const amount=Math.min(magazine-this[ammoField],this[reserveField]);
+        this[ammoField]+=amount;this[reserveField]-=amount;this[reloadField]=0;
+      }
+    }
     if(this.shotgunReload>0) {
       if(input.item!=='shotgun' || this.driving || this.looting || this.repairing) this.shotgunReload=0;
       else {
@@ -1286,7 +1306,7 @@ class Game {
     const item=input.item==='shovel' && !this.hasShovel ? 'hands' : input.item||'gun';
     if(input.firing && item==='shotgun' && this.toolDurability.shotgun>0 && !this.driving && !this.looting && !this.repairing &&
       !this.shotgunReload && !this.shotgunCooldown && this.shotgunAmmo>0) {
-      this.shotgunAmmo--;this.shotgunCooldown=1.25;
+      this.shotgunAmmo--;this.shotgunCooldown=1.25;this.lastShotItem='shotgun';
       this.wearTool('shotgun');
       const m=input.muzzle,x=m?wrap(m.x):p.x,y=m?m.y:p.y+1.1,z=m?wrap(m.z):p.z;
       const angle=Math.atan2(p.aimX,p.aimZ);
@@ -1301,7 +1321,7 @@ class Game {
     }
     if(this.melee && (this.driving || this.melee.item!==item)) this.melee=null;
     if(input.firing && !this.looting && !this.repairing && item==='gun' && this.toolDurability.gun>0 && !this.cooldown && !this.reload && p.ammo>0){
-      p.ammo--;this.cooldown=.16;
+      p.ammo--;this.cooldown=.16;this.lastShotItem='gun';
       this.wearTool('gun');
       const m=input.muzzle;
       const x=m?wrap(m.x):p.x,y=m?m.y:p.y+1.1,z=m?wrap(m.z):p.z;
@@ -1311,6 +1331,26 @@ class Game {
       this.shots.push(shot);this.projectileEvents.push({...shot,item:'gun'});this.lastShot=shot.id;
       this.emitNoise(p.x,p.z,38);
       if(!p.ammo && p.reserveAmmo>0) this.reload=1.4;
+    }
+    if(input.firing && item==='ak' && this.toolDurability.ak>0 && !this.driving && !this.looting && !this.repairing &&
+      !this.akReload && !this.akCooldown && this.akAmmo>0) {
+      this.akAmmo--;this.akCooldown=.115;this.akSpread=Math.min(.24,this.akSpread+.032);this.wearTool('ak');
+      const m=input.muzzle,x=m?wrap(m.x):p.x,y=m?m.y:p.y+1.1,z=m?wrap(m.z):p.z;
+      const tx=delta(input.aimX,x),tz=delta(input.aimZ,z),length=Math.hypot(tx,tz)||1;
+      const angle=Math.atan2(length>.1?tx/length:p.aimX,length>.1?tz/length:p.aimZ);
+      const a=angle+(this.random()-.5)*this.akSpread,range=65,speed=38;
+      const shot={id:++this.sequence,x,y,z,dx:Math.sin(a)*speed,dz:Math.cos(a)*speed,life:range/speed,damage:14};
+      this.shots.push(shot);this.projectileEvents.push({...shot,item:'ak'});this.lastShot=shot.id;this.lastShotItem='ak';
+      this.emitNoise(p.x,p.z,48);
+    }
+    if(input.firing && item==='sniper' && this.toolDurability.sniper>0 && !this.driving && !this.looting && !this.repairing &&
+      !this.sniperReload && !this.sniperCooldown && this.sniperAmmo>0) {
+      this.sniperAmmo--;this.sniperCooldown=1.15;this.wearTool('sniper');
+      const m=input.muzzle,x=m?wrap(m.x):p.x,y=m?m.y:p.y+1.1,z=m?wrap(m.z):p.z;
+      const tx=delta(input.aimX,x),tz=delta(input.aimZ,z),length=Math.hypot(tx,tz)||1,speed=70,range=115;
+      const shot={id:++this.sequence,x,y,z,dx:(length>.1?tx/length:p.aimX)*speed,dz:(length>.1?tz/length:p.aimZ)*speed,life:range/speed,damage:72};
+      this.shots.push(shot);this.projectileEvents.push({...shot,item:'sniper'});this.lastShot=shot.id;this.lastShotItem='sniper';
+      this.emitNoise(p.x,p.z,68);
     }
     const swing=this.toolDurability[item]===undefined || this.toolDurability[item]>0 ? MELEE[item] : null;
     if(input.firing && swing && !this.melee && !this.driving && !this.reload && !this.looting && !this.repairing) {

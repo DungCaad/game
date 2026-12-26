@@ -81,10 +81,10 @@ export class GameRoom {
       return;
     }
     if(packet?.type==='projectile' && prev) {
-      const item=Math.max(0,Math.min(7,Math.round(safeNumber(packet.item,0))));
+      const item=Math.max(0,Math.min(9,Math.round(safeNumber(packet.item,0))));
       const projectile={type:'projectile',ownerId:prev.id,item,id:Math.max(0,Math.round(safeNumber(packet.id,0))),
         x:safeNumber(packet.x,0),y:safeNumber(packet.y,1),z:safeNumber(packet.z,0),dx:safeNumber(packet.dx,0),
-        dz:safeNumber(packet.dz,0),life:Math.max(0,Math.min(1,safeNumber(packet.life,0))),damage:Math.max(0,Math.min(30,safeNumber(packet.damage,12)))};
+        dz:safeNumber(packet.dz,0),life:Math.max(0,Math.min(3,safeNumber(packet.life,0))),damage:Math.max(0,Math.min(100,safeNumber(packet.damage,12)))};
       if(projectile.id&&projectile.life>0&&Math.hypot(projectile.dx,projectile.dz)>0)this.broadcast(projectile,socket);
       return;
     }
@@ -95,10 +95,10 @@ export class GameRoom {
       return;
     }
     if(packet?.type==='projectile' && prev) {
-      const item=Math.max(0,Math.min(7,Math.round(safeNumber(packet.item,0))));
+      const item=Math.max(0,Math.min(9,Math.round(safeNumber(packet.item,0))));
       const projectile={type:'projectile',ownerId:prev.id,item,id:Math.max(0,Math.round(safeNumber(packet.id,0))),
         x:safeNumber(packet.x,0),y:safeNumber(packet.y,1),z:safeNumber(packet.z,0),dx:safeNumber(packet.dx,0),
-        dz:safeNumber(packet.dz,0),life:Math.max(0,Math.min(1,safeNumber(packet.life,0))),damage:Math.max(0,Math.min(30,safeNumber(packet.damage,12)))};
+        dz:safeNumber(packet.dz,0),life:Math.max(0,Math.min(3,safeNumber(packet.life,0))),damage:Math.max(0,Math.min(100,safeNumber(packet.damage,12)))};
       if(projectile.id&&projectile.life>0&&Math.hypot(projectile.dx,projectile.dz)>0)this.broadcast(projectile,socket);
       return;
     }
@@ -121,7 +121,7 @@ export class GameRoom {
       yaw: safeNumber(packet.player.yaw, prev.yaw),
       moving: packet.player.moving === true,
       dead: packet.player.dead === true,
-      item: Math.max(0, Math.min(7, Math.round(safeNumber(packet.player.item, prev.item)))),
+      item: Math.max(0, Math.min(9, Math.round(safeNumber(packet.player.item, prev.item)))),
       shot: Math.max(0, Math.round(safeNumber(packet.player.shot,prev.shot))),
       aimX: safeNumber(packet.player.aimX,prev.aimX),
       aimZ: safeNumber(packet.player.aimZ,prev.aimZ),

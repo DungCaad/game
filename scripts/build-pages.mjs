@@ -25,7 +25,7 @@ for(const file of [
 for(const file of [
   'main/main.glb','zombie/zombie_1.glb','zombie/zombie_2.glb',
   'car/old_rusty_car.glb','car/explosion.glb',
-  'weapons/weapons.glb','weapons/simple_old_shotgun.glb','weapons/flame.glb',
+  'weapons/weapons.glb','weapons/simple_old_shotgun.glb','weapons/flame.glb','weapons/ak-47.glb','weapons/sniper.glb',
   'map/home_1.glb','map/sandbag.glb','map/store_shop.glb','map/fence.glb',
   'map/electrical__box.glb','map/security_room__parking.glb',
   'map/source_engine_street_objects.glb','map/tree.glb','map/camp_fire.glb',

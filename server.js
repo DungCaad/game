@@ -52,6 +52,7 @@ for(const name of ['hands','gun','pickaxe','shovel','light','chainsaw','shotgun'
   const file='assets/hotbar/'+name+'.png';
   files.set('/'+file,[file,'image/png']);
 }
+for(const name of ['ak','sniper']) files.set('/assets/hotbar/'+name+'.svg',['assets/hotbar/'+name+'.svg','image/svg+xml']);
 const soundTypes={'.ogg':'audio/ogg','.mp3':'audio/mpeg','.wav':'audio/wav'};
 function refreshSoundManifest() {
   const manifest={};
@@ -70,7 +71,7 @@ function refreshSoundManifest() {
 for (const file of ['main/main.glb', 'zombie/zombie_1.glb', 'zombie/zombie_2.glb', 'car/old_rusty_car.glb', 'car/explosion.glb', 'weapons/weapons.glb','map/home_1.glb','map/sandbag.glb','weapons/simple_old_shotgun.glb',
   'map/store_shop.glb','map/fence.glb','map/electrical__box.glb','map/security_room__parking.glb','map/source_engine_street_objects.glb',
   'map/tree.glb','map/camp_fire.glb','map/tent.glb','map/chest.glb','map/lighthouse.glb','map/barrier.glb',
-  'npc/deer.glb','weapons/flame.glb']) {
+  'npc/deer.glb','weapons/flame.glb','weapons/ak-47.glb','weapons/sniper.glb']) {
   files.set('/' + file, [file, 'model/gltf-binary']);
 }
 const server = http.createServer((req, res) => {

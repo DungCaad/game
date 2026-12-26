@@ -10,7 +10,7 @@
   <title>Outpost 09 · Sinh tồn 3D</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=stats-no-clock-1">
+  <link rel="stylesheet" href="./style.css?v=rifles-hotbar-1">
   <script type="importmap">
     {"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
   </script>
@@ -87,6 +87,8 @@
         <button data-slot="5" aria-pressed="false" title="Cưa máy"><kbd>6</kbd><span>Cưa máy</span></button>
         <button data-slot="6" aria-pressed="false" title="Shotgun"><kbd>7</kbd><span class="slot-count" id="shotgun-slot-count">6 / 18</span><span>Shotgun</span></button>
         <button data-slot="7" aria-pressed="false" title="Rìu"><kbd>8</kbd><span>Rìu</span></button>
+        <button data-slot="8" aria-pressed="false" title="AK"><kbd>9</kbd><span class="slot-count" id="ak-slot-count">30 / 90</span><span>AK</span></button>
+        <button data-slot="9" aria-pressed="false" title="Súng tỉa"><kbd>0</kbd><span class="slot-count" id="sniper-slot-count">3 / 12</span><span>Súng tỉa</span></button>
       </nav>
       <section id="intro" class="intro">
         <div class="eyebrow"><span></span> NHIỆM VỤ SINH TỒN</div>
@@ -112,6 +114,7 @@
       </div>
       <canvas id="radar" width="200" height="200" aria-label="Bản đồ nhỏ" hidden></canvas>
       <div id="mobile-game-stats" hidden aria-label="Số người chơi và cài đặt phòng">
+        <span><strong id="mobile-survived">0:00</strong></span>
         <span><i aria-hidden="true">♟</i><strong id="mobile-players">1</strong></span>
         <button id="mobile-room-settings" type="button" hidden title="Cài đặt phòng" aria-label="Cài đặt phòng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 13.5 1.1.9-1.2 2.1-1.4-.5a7.8 7.8 0 0 1-1.6.9l-.3 1.5h-2.4l-.4-1.5a7.8 7.8 0 0 1-1.6-.9l-1.4.5L9 14.4l1.1-.9a7 7 0 0 1 0-1.8L9 10.8l1.2-2.1 1.4.5a7.8 7.8 0 0 1 1.6-.9l.4-1.5H16l.3 1.5a7.8 7.8 0 0 1 1.6.9l1.4-.5 1.2 2.1-1.1.9a7 7 0 0 1 0 1.8Z" transform="translate(-1 -1) scale(.96)"/></svg></button>
       </div>
@@ -202,6 +205,6 @@
       if (event.target?.id === 'game-module' || event.filename?.includes('/game3d.js')) showGameStartupError();
     }, true);
   </script>
-  <script id="game-module" type="module" src="./game3d.js?v=shotgun-rate-1" onerror="showGameStartupError()"></script>
+  <script id="game-module" type="module" src="./game3d.js?v=ak-sniper-1" onerror="showGameStartupError()"></script>
 </body>
 </html>

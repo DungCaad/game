@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import {createChainsaw} from './chainsaw.mjs';
 
-export const ITEMS=['hands','gun','pickaxe','shovel','light','chainsaw','shotgun','axe'];
-export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
+export const ITEMS=['hands','gun','pickaxe','shovel','light','chainsaw','shotgun','axe','ak','sniper'];
+export function createEquipment(hero, pack, shotgunAsset,flameFactory,weaponAssets={}) {
   const hand=hero.getObjectByName('mixamorigRightHand_048');
-  if(!hand) return {select(){},setStowed(){},poseGrip(){},restorePose(){},poseAim(){},poseCarry(){},poseBag(){},poseDig(){},poseSaw(){},poseShotgun(){},poseReload(){},poseStrike(){},poseLoot(){},poseRepair(){},poseHeal(){},getMuzzle(){return null;}};
+  if(!hand) return {select(){},setStowed(){},setWeaponAsset(){},poseGrip(){},restorePose(){},poseAim(){},poseCarry(){},poseBag(){},poseDig(){},poseSaw(){},poseShotgun(){},poseReload(){},poseStrike(){},poseLoot(){},poseRepair(){},poseHeal(){},getMuzzle(){return null;}};
   const upper=hero.getObjectByName('mixamorigRightArm_046');
   const fore=hero.getObjectByName('mixamorigRightForeArm_047');
   const leftUpper=hero.getObjectByName('mixamorigLeftArm_022');
@@ -35,7 +35,7 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
   local.decompose(socket.position,socket.quaternion,socket.scale);
   hand.add(socket);
   pack.scene.updateMatrixWorld(true);
-  const models=new Map();
+  const models=new Map(),muzzles=new Map();
   let muzzle,shotgunMuzzle;
   function model(key,name,length,axis) {
     const source=pack.scene.getObjectByName(name);
@@ -87,6 +87,7 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
     socket.add(pivot);models.set(key,pivot);
   }
   model('gun','Handgun',.25,'z');
+  if(muzzle)muzzles.set('gun',muzzle);
   model('pickaxe','pickaxee',1.05,'y');
   model('shovel','Shovel',1.05,'y');
   model('axe','Axe',.8,'y');
@@ -102,8 +103,25 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
     shotgunMuzzle.position.set(center.x,bounds.min.y+size.y*.84,bounds.max.z);
     shift.add(shotgunMuzzle);pivot.position.z=.04;
     pivot.traverse(o=>{if(o.isMesh) o.castShadow=true;});
-    socket.add(pivot);models.set('shotgun',pivot);
+    socket.add(pivot);models.set('shotgun',pivot);muzzles.set('shotgun',shotgunMuzzle);
   }
+  function setWeaponAsset(key,asset) {
+    if(!asset?.scene || models.has(key) || !['ak','sniper'].includes(key)) return;
+    const source=asset.scene;source.updateMatrixWorld(true);
+    const bounds=new THREE.Box3().setFromObject(source,true),size=bounds.getSize(new THREE.Vector3());
+    const axisName=key==='ak'?'x':'z',axisLength=size[axisName];
+    if(!axisLength)return;
+    const center=bounds.getCenter(new THREE.Vector3()),axis=new THREE.Vector3(axisName==='x'?1:0,0,axisName==='z'?1:0);
+    const copy=source.clone(true),origin=new THREE.Group(),aligned=new THREE.Group();
+    origin.position.copy(center).negate();origin.add(copy);
+    aligned.quaternion.setFromUnitVectors(axis,new THREE.Vector3(0,0,1));aligned.add(origin);
+    const scaled=new THREE.Group();scaled.scale.setScalar((key==='ak'?.78:.96)/axisLength);scaled.add(aligned);
+    const pivot=new THREE.Group();pivot.position.z=key==='ak'?.025:.08;pivot.add(scaled);
+    const tip=new THREE.Object3D();tip.position.z=axisLength*.5;scaled.add(tip);
+    pivot.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+    socket.add(pivot);models.set(key,pivot);muzzles.set(key,tip);visibility();
+  }
+  for(const key of ['ak','sniper'])setWeaponAsset(key,weaponAssets[key]);
   const saw=createChainsaw(THREE,pack);socket.add(saw.root);models.set('chainsaw',saw.root);
   const torch=new THREE.Group();
   function torchPart(geometry,color,z) {
@@ -416,7 +434,7 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
     });
   }
   function getMuzzle() {
-    const tip=selectedKey==='shotgun'?shotgunMuzzle:muzzle;
+    const tip=muzzles.get(selectedKey);
     if(!tip) return null;
     return {position:tip.getWorldPosition(new THREE.Vector3()),
       rotation:socket.getWorldQuaternion(new THREE.Quaternion())};
@@ -451,5 +469,5 @@ export function createEquipment(hero, pack, shotgunAsset,flameFactory) {
     // Kneel and make quick, small wrapping motions close to the torso.
     poseLoot(ax,az,weight,time*1.7,.18);
   }
-  return {select,setStowed,poseGrip,restorePose,poseAim,poseTorch,animateTorch,poseCarry,poseBag,poseDig,poseSaw,poseShotgun,poseReload,poseStrike,poseLoot,poseRepair,poseHeal,getMuzzle};
+  return {select,setStowed,setWeaponAsset,poseGrip,restorePose,poseAim,poseTorch,animateTorch,poseCarry,poseBag,poseDig,poseSaw,poseShotgun,poseReload,poseStrike,poseLoot,poseRepair,poseHeal,getMuzzle};
 }
