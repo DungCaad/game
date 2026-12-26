@@ -15,7 +15,7 @@ const CAR_HALF_WIDTH=.84,CAR_HALF_LENGTH=2.3;
 const CAR_HEIGHT=1.85;
 const TOOL_DURABILITY={axe:60,shovel:30,gun:300,pickaxe:120,light:80,chainsaw:180,shotgun:180,ak:420,sniper:240};
 const PISTOL_MAGAZINE=10,PLAYER_BULLET_SPEED=22,PISTOL_RANGE=PLAYER_BULLET_SPEED*.8,SHOTGUN_RANGE=PISTOL_RANGE/3;
-const RAIDER_DODGE_COOLDOWN=3.2;
+const RAIDER_DODGE_COOLDOWN=2;
 const DEFAULT_RAIDER_BASES=[[-100,-70],[100,-55],[-100,25],[100,75],[10,-90],[10,100]];
 const RAIDER_WEAPONS=[
   {name:'pistol',range:32,cooldown:.8,damage:8,ranged:true},
