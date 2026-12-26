@@ -840,6 +840,15 @@ const cameraFocus = new THREE.Vector3(0, 1, 0);
 const cameraOffset = new THREE.Vector3(6, 9, 6);
 let firing = false, hasPointer = false, last = 0, noticeTimer;
 let touchMoveInput=null,touchAimInput=null;
+const touchCarInput={left:false,right:false,gas:false,brake:false};
+function resetTouchCarInput() {
+  for(const key of Object.keys(touchCarInput))touchCarInput[key]=false;
+  document.querySelectorAll('.car-touch-btn.pressed').forEach(button=>button.classList.remove('pressed'));
+}
+function syncTouchVehicleControls() {
+  $('touch-controls').classList.toggle('driving',!!game?.driving);
+  if(!game?.driving)resetTouchCarInput();
+}
 function notice(text) {
   $('notice').textContent = text; $('notice').classList.add('show');
   clearTimeout(noticeTimer);
@@ -913,6 +922,21 @@ for(const [id,kind] of [['move-stick','move'],['aim-stick','aim']]) {
   stick.addEventListener('pointercancel',endPointer);
   stick.addEventListener('lostpointercapture',endPointer);
 }
+for(const [id,key] of [['car-steer-left','left'],['car-steer-right','right'],['car-gas','gas'],['car-brake','brake']]) {
+  const button=$(id);
+  const release=e=>{
+    if(button.dataset.pointerId!==String(e.pointerId))return;
+    delete button.dataset.pointerId;touchCarInput[key]=false;button.classList.remove('pressed');
+  };
+  button.addEventListener('pointerdown',e=>{
+    if(mode!=='playing'||!game?.driving||button.dataset.pointerId)return;
+    e.preventDefault();button.dataset.pointerId=String(e.pointerId);button.setPointerCapture(e.pointerId);
+    touchCarInput[key]=true;button.classList.add('pressed');
+  });
+  button.addEventListener('pointerup',release);
+  button.addEventListener('pointercancel',release);
+  button.addEventListener('lostpointercapture',release);
+}
 function toggleVehicle(target=null) {
   if(mode!=='playing' || !vehicle) return;
   if(game.carriedBag) {notice('Chuột trái để đặt vật đang vác');return;}
@@ -922,11 +946,12 @@ function toggleVehicle(target=null) {
     if(game.repairing) {notice('Hủy sửa bằng F trước khi vào xe');return;}
     if(game.car.hp<=0){notice('Xe bị hỏng · Nhấn F để sửa');return;}
     carYaw=game.car.yaw;carSpeed=0;vehicle=vehicleVisuals[game.car.id].object;
-    game.driving=true;firing=false;notice('Đã vào xe · WASD để lái');
+    game.driving=true;firing=false;syncTouchVehicleControls();notice('Đã vào xe · dùng nút lái hoặc WASD');
   } else notice('Hãy đến gần xe để vào');
 }
 function exitVehicle() {
   game.driving=false;carSpeed=0;
+  syncTouchVehicleControls();
   player.x=OutpostGame.wrap(game.car.x+Math.cos(carYaw)*2.1);
   player.z=OutpostGame.wrap(game.car.z-Math.sin(carYaw)*2.1);
   game.resolveBody(player,.36,Math.cos(carYaw),-Math.sin(carYaw));
@@ -968,8 +993,13 @@ renderer.domElement.addEventListener('pointerdown',e=>{
 });
 function drive(dt) {
   if(!game.driving || !vehicle) return;
-  const throttle=THREE.MathUtils.clamp(Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-(touchMoveInput?.y||0),-1,1);
-  const steer=THREE.MathUtils.clamp(Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+(touchMoveInput?.x||0),-1,1);
+  let throttle=THREE.MathUtils.clamp(Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),-1,1);
+  const steer=THREE.MathUtils.clamp(Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+Number(touchCarInput.right)-Number(touchCarInput.left),-1,1);
+  if(touchCarInput.gas)throttle=1;
+  if(touchCarInput.brake) {
+    if(Math.abs(carSpeed)<.45)throttle=-1;
+    else {carSpeed=Math.sign(carSpeed)*Math.max(0,Math.abs(carSpeed)-20*dt);throttle=0;}
+  }
   if(throttle && game.car.fuel>0) carSpeed=THREE.MathUtils.clamp(carSpeed+throttle*10*dt,-5,14);
   else carSpeed*=Math.exp(-2*dt);
   if(Math.abs(carSpeed)<.03) carSpeed=0;
@@ -1051,7 +1081,7 @@ $('cook-meat').addEventListener('click',cookMeat);
 $('eat-meat').addEventListener('click',()=>consumeSupply('eatMeat'));
 function setMode(next) {
   mode = next; firing = false; keys.clear();
-  if(next!=='playing') {touchMoveInput=null;touchAimInput=null;}
+  if(next!=='playing') {touchMoveInput=null;touchAimInput=null;resetTouchCarInput();}
   document.querySelector('.shell').classList.toggle('in-game',mode==='playing'||mode==='paused'||mode==='dying');
   if(next!=='playing') audio.stopLoops();
   const active = mode === 'playing';
