@@ -241,6 +241,7 @@ class Game {
           // members keep a mixed, randomized loadout.
           weapon:i===0?'rifle':i===1?'axe':i===2?'shotgun':RAIDER_WEAPONS[Math.floor(this.random()*RAIDER_WEAPONS.length)].name,
           cooldown:0,attack:null,phase:this.random()*6.28,speechUntil:0,alive:true,
+          dodgeCooldown:this.random()*.8,dodgeUntil:0,dodgeX:0,dodgeZ:0,
           baseX:cx,baseZ:cz,patrolTarget:null};
         members.push(actor);this.raiders.push(actor);
       }
@@ -279,11 +280,7 @@ class Game {
   damageRaider(raider,amount,dx=0,dz=0) {
     if(!raider?.alive) return;
     if(!raider.retaliateUntil || raider.retaliateUntil<=this.elapsed) {
-      const weapon=RAIDER_WEAPONS.find(w=>w.name===raider.weapon);
-      // Most raiders answer fire directly. A minority uses nearby cover once,
-      // then returns to the attack instead of cycling between cover positions.
-      raider.coverTarget=weapon?.ranged && this.random()<.15 ? this.findRaiderCover(raider) : null;
-      raider.coverPhase=null;raider.coverPeek=null;raider.coverShots=0;
+      raider.dodgeUntil=0;
     }
     raider.retaliateUntil=this.elapsed+30;raider.lastKnown={x:this.player.x,z:this.player.z};raider.alertedUntil=Infinity;
     raider.hp=Math.max(0,raider.hp-amount);
@@ -305,28 +302,34 @@ class Game {
       raider.pushX=dx;raider.pushZ=dz;this.player.kills++;this.score+=75;
     }
   }
-  findRaiderCover(actor) {
-    const p=this.player;let best=null,bestDistance=26;
-    for(const wall of this.walls) {
-      if(wall.disabled) continue;
-      const vx=delta(wall.bx,wall.ax),vz=delta(wall.bz,wall.az),length=Math.hypot(vx,vz);
-      if(length<.2) continue;
-      const cx=wrap(wall.ax+vx*.5),cz=wrap(wall.az+vz*.5);
-      if(distance(actor,{x:cx,z:cz})>25) continue;
-      let nx=-vz/length,nz=vx/length;
-      const fromPlayerX=delta(cx,p.x),fromPlayerZ=delta(cz,p.z);
-      if(nx*fromPlayerX+nz*fromPlayerZ<0) {nx=-nx;nz=-nz;}
-      for(const offset of [.7,1.05,1.4]) {
-        const point={x:wrap(cx+nx*offset),z:wrap(cz+nz*offset)};
-        if(this.wallGrid[cell(point.z)*GRID+cell(point.x)].some(w=>w!==wall && wallCorrection(point,w,.38))) continue;
-        if(this.cars.some(car=>carDistance(point,car)<.55)) continue;
-        const blocks=this.blocked(point.x,.95,point.z,delta(p.x,point.x),delta(p.z,point.z));
-        if(!blocks) continue;
-        const travel=distance(actor,point);
-        if(travel<bestDistance) {best={...point};bestDistance=travel;}
-      }
+  incomingRaiderShot(actor) {
+    const targetHeight=(actor.y||0)+1.05;
+    for(const shot of this.shots) {
+      if(shot.owner==='raider' || shot.life<=0 || !Number.isFinite(shot.dx) || !Number.isFinite(shot.dz)) continue;
+      if(Math.abs((shot.y||0)-targetHeight)>.85) continue;
+      const speed=Math.hypot(shot.dx,shot.dz);if(speed<.1) continue;
+      const ux=shot.dx/speed,uz=shot.dz/speed,rx=delta(actor.x,shot.x),rz=delta(actor.z,shot.z);
+      const along=rx*ux+rz*uz,reach=speed*Math.min(shot.life,.9);
+      if(along<.05 || along>reach) continue;
+      const side=Math.abs(rx*uz-rz*ux);
+      if(side<.78) return {x:ux,z:uz,arrival:along/speed};
     }
-    return best;
+    return null;
+  }
+  findRaiderDodge(actor,shot) {
+    const sideX=-shot.z,sideZ=shot.x,candidates=[];
+    for(const sign of [-1,1]) {
+      const dx=sideX*sign,dz=sideZ*sign;let clear=true;
+      for(const step of [.25,.5,.8,1.05]) {
+        const point={x:wrap(actor.x+dx*step),z:wrap(actor.z+dz*step)};
+        if(this.wallGrid[cell(point.z)*GRID+cell(point.x)].some(w=>wallCorrection(point,w,.36)) ||
+          this.cars.some(car=>carDistance(point,car)<.48) ||
+          this.obstacles.some(o=>o.hp>0 && !o.carried && wallCorrection(point,o,o.streetProp?.45:.34))) {clear=false;break;}
+      }
+      if(clear) candidates.push({x:dx,z:dz,score:distance({x:actor.x+dx,z:actor.z+dz},this.player)});
+    }
+    candidates.sort((a,b)=>a.score-b.score);
+    return candidates[0]||null;
   }
   raiderShotBlocked(x,z,dx,dz) {
     const shotY=1.4;
@@ -341,28 +344,6 @@ class Game {
         shotY<=(obstacle.streetProp?obstacle.height:obstacle.maxHp===80?.65:2.8)) return true;
     }
     return false;
-  }
-  findRaiderPeek(actor,cover,target,range) {
-    let best=null,bestCost=Infinity;
-    for(const radius of [.8,1.15,1.55,2,2.5,3]) for(let i=0;i<24;i++) {
-      const angle=i*Math.PI/12,dx=Math.cos(angle)*radius,dz=Math.sin(angle)*radius;
-      const point={x:wrap(cover.x+dx),z:wrap(cover.z+dz)};
-      const pathX=delta(point.x,cover.x),pathZ=delta(point.z,cover.z);
-      let pathBlocked=false;
-      const samples=Math.max(1,Math.ceil(radius/.12));
-      for(let j=1;j<=samples && !pathBlocked;j++) {
-        const x=wrap(cover.x+pathX*j/samples),z=wrap(cover.z+pathZ*j/samples),p={x,z};
-        if(this.wallGrid[cell(z)*GRID+cell(x)].some(w=>wallCorrection(p,w,.32)) ||
-          this.cars.some(car=>carDistance(p,car)<.48) ||
-          this.obstacles.some(o=>o.hp>0 && !o.carried && wallCorrection(p,o,o.streetProp?.45:.34))) pathBlocked=true;
-      }
-      if(pathBlocked) continue;
-      const tx=delta(target.x,point.x),tz=delta(target.z,point.z),targetDistance=Math.hypot(tx,tz);
-      if(targetDistance>range || this.raiderShotBlocked(point.x,point.z,tx,tz)) continue;
-      const travel=distance(actor,point),cost=travel+Math.abs(radius-1.4)*.12;
-      if(cost<bestCost) {best={...point};bestCost=cost;}
-    }
-    return best;
   }
   moveRaiderToward(actor,target,dt,maxSpeed=4.8) {
     const dx=delta(target.x,actor.x),dz=delta(target.z,actor.z),d=Math.hypot(dx,dz);
@@ -393,6 +374,7 @@ class Game {
     this.raiderSpeech=this.raiderSpeech.filter(s=>s.until>this.elapsed);
     for(const actor of this.raiders) {
       actor.cooldown=Math.max(0,actor.cooldown-dt);
+      actor.dodgeCooldown=Math.max(0,(actor.dodgeCooldown||0)-dt);
       if(!actor.alive) continue;
       const dx=delta(p.x,actor.x),dz=delta(p.z,actor.z),d=Math.hypot(dx,dz);
       const underFire=actor.retaliateUntil>this.elapsed;
@@ -400,7 +382,7 @@ class Game {
         const leavingCombat=actor.alertedUntil>this.elapsed || !!actor.lastKnown ||
           actor.boardingCarId!=null || actor.drivingCarId!=null;
         actor.alertedUntil=0;actor.lastKnown=null;actor.attack=null;actor.speed=Math.max(0,actor.speed-dt*5);
-        actor.retaliateUntil=0;actor.coverTarget=null;
+        actor.retaliateUntil=0;actor.dodgeUntil=0;
         if(leavingCombat) {actor.patrolTarget=null;actor.patrolBlocked=0;}
         if(actor.boardingCarId!=null) {
           const car=this.cars.find(c=>c.id===actor.boardingCarId);
@@ -486,54 +468,24 @@ class Game {
           actor.speed=car.raiderSpeed;continue;
         } else {delete car.raiderDriver;actor.drivingCarId=null;}
       }
-      const weapon=RAIDER_WEAPONS.find(w=>w.name===actor.weapon)||RAIDER_WEAPONS[3];
-      const directShotPossible=weapon.ranged && d<=weapon.range && !this.raiderShotBlocked(actor.x,actor.z,dx,dz);
-      if(directShotPossible && actor.coverTarget) {
-        actor.coverTarget=null;actor.coverPeek=null;actor.coverPhase=null;
-      }
-      if(underFire && weapon.ranged && actor.coverTarget && !directShotPossible) {
-        actor.coverPhase ||= 'cover';
-        actor.attack=null;
-        if(actor.coverPhase==='cover') {
-          const toCover=distance(actor,actor.coverTarget);
-          if(toCover>.72) {this.moveRaiderToward(actor,actor.coverTarget,dt,5.2);continue;}
-          actor.speed=0;
-          if(this.elapsed<(actor.coverRestUntil||0)) continue;
-          const target=this.driving?this.car:this.player;
-          actor.coverPeek=this.findRaiderPeek(actor,actor.coverTarget,target,weapon.range);
-          if(actor.coverPeek) {
-            actor.coverPhase='peek';actor.coverPeekUntil=this.elapsed+2.1;actor.coverShots=0;
-          } else {actor.coverTarget=null;actor.coverPhase=null;actor.coverPeek=null;}
-        }
-        if(actor.coverPhase==='peek') {
-          if(this.elapsed>=actor.coverPeekUntil || actor.coverShots>=2) {
-            actor.coverPhase='return';actor.coverPeek=null;actor.attack=null;continue;
+      if(actor.drivingCarId==null) {
+        const incoming=this.incomingRaiderShot(actor);
+        if(incoming && actor.dodgeCooldown<=0) {
+          const dodge=this.findRaiderDodge(actor,incoming);
+          if(dodge) {
+            actor.dodgeX=dodge.x;actor.dodgeZ=dodge.z;
+            actor.dodgeUntil=this.elapsed+.24;actor.dodgeCooldown=1.05;
           }
-          const toPeek=distance(actor,actor.coverPeek);
-          if(toPeek>.38) {this.moveRaiderToward(actor,actor.coverPeek,dt,3.6);continue;}
-          actor.speed=0;
-          const target=this.driving?this.car:this.player;
-          const tx=delta(target.x,actor.x),tz=delta(target.z,actor.z),td=Math.hypot(tx,tz);
-          const desired=Math.atan2(tx,tz),turn=Math.atan2(Math.sin(desired-actor.yaw),Math.cos(desired-actor.yaw));
+        }
+        if(actor.dodgeUntil>this.elapsed) {
+          actor.attack=null;actor.speed=5.8;actor.phase+=dt*actor.speed*5;
+          const desired=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(desired-actor.yaw),Math.cos(desired-actor.yaw));
           actor.yaw+=clamp(turn,-dt*7,dt*7);
-          if(td<=weapon.range && !this.raiderShotBlocked(actor.x,actor.z,tx,tz)) {
-            if(!actor.attack && actor.cooldown<=0) actor.attack={age:0,hit:false};
-            if(actor.attack) {
-              actor.attack.age+=dt;
-              if(!actor.attack.hit && actor.attack.age>=.16) {
-                actor.attack.hit=true;actor.cooldown=weapon.cooldown;actor.coverShots++;
-                this.fireRaiderShot(actor,weapon);
-              }
-              if(actor.attack.age>=.34) actor.attack=null;
-            }
-          } else {actor.coverPhase='return';actor.coverPeek=null;actor.attack=null;}
+          this.move(actor,actor.dodgeX*actor.speed*dt,actor.dodgeZ*actor.speed*dt);
           continue;
         }
-        if(actor.coverPhase==='return') {
-          if(distance(actor,actor.coverTarget)>.72) {this.moveRaiderToward(actor,actor.coverTarget,dt,5.2);continue;}
-          actor.speed=0;actor.coverPhase=null;actor.coverTarget=null;actor.coverPeek=null;actor.attack=null;
-        }
       }
+      const weapon=RAIDER_WEAPONS.find(w=>w.name===actor.weapon)||RAIDER_WEAPONS[3];
       const firingLineClear=!this.raiderShotBlocked(actor.x,actor.z,dx,dz);
       const waypoint=this.navigation?.waypoint(actor,p)||p;
       const wx=delta(waypoint.x,actor.x),wz=delta(waypoint.z,actor.z),wd=Math.hypot(wx,wz);

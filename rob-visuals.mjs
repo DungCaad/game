@@ -294,7 +294,9 @@ export function createGroupVisuals(T,scene,assets,referenceRoot=null,referenceCl
       const x=car?car.x:boardingCar?m.x+delta(boardingCar.x,m.x)*entering*.24:p.x+dx;
       const z=car?car.z:boardingCar?m.z+delta(boardingCar.z,m.z)*entering*.24:p.z+dz;
       a.root.position.set(x,height,z);
-      a.root.rotation.set(car?0:fall*1.48,car?car.yaw:m.yaw,entering?-(m.boardingSide||1)*entering*.28:0,'YXZ');
+      const dodgeLean=!car && !entering && m.dodgeUntil>game.elapsed
+        ? -(m.dodgeX*Math.cos(m.yaw)-m.dodgeZ*Math.sin(m.yaw))*.24 : 0;
+      a.root.rotation.set(car?0:fall*1.48,car?car.yaw:m.yaw,entering?-(m.boardingSide||1)*entering*.28:dodgeLean,'YXZ');
       a.speech.visible=m.alive && m.speechUntil>game.elapsed;
       if(a.weapon.userData.muzzleFlash) a.weapon.userData.muzzleFlash.visible=(m.muzzleFlashUntil||0)>game.elapsed;
       const next=m.alive?(moving?a.jog:a.idle):null;
