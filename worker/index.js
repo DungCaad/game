@@ -37,11 +37,16 @@ export class GameRoom {
     await this.state.storage.put('hostId',hostId);
     const pvp=!!(await this.state.storage.get('pvp'));
 
+    const usedSeats=new Set(active.map(player=>player.seat).filter(seat=>Number.isInteger(seat)&&seat>=0&&seat<MAX_PLAYERS));
+    let seat=0;while(usedSeats.has(seat)&&seat<MAX_PLAYERS)seat++;
+    const angle=(seat%MAX_PLAYERS)*Math.PI*2/MAX_PLAYERS;
+    const spawn={x:Math.cos(angle)*2.4,z:Math.sin(angle)*2.4};
+
     this.state.acceptWebSocket(server);
-    const player = { id, name, x: 0, z: 0, yaw: 0, moving: false, dead: false, item: 0, shot: 0, aimX: 0, aimZ: 1, firing: false, updated: Date.now() };
+    const player = { id, name, x: spawn.x, z: spawn.z, seat, yaw: 0, moving: false, dead: false, item: 0, shot: 0, aimX: 0, aimZ: 1, firing: false, updated: Date.now() };
     server.serializeAttachment(player);
     this.players.set(server, player);
-    server.send(JSON.stringify({ type: 'welcome', id, hostId, pvp, code: url.pathname.split('/').pop(), players: this.snapshot(server) }));
+    server.send(JSON.stringify({ type: 'welcome', id, hostId, pvp, spawn, code: url.pathname.split('/').pop(), players: this.snapshot(server) }));
     this.broadcast({ type: 'joined', player }, server);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -118,6 +123,7 @@ export class GameRoom {
       name: prev.name,
       x: safeNumber(packet.player.x, prev.x),
       z: safeNumber(packet.player.z, prev.z),
+      seat: prev.seat,
       yaw: safeNumber(packet.player.yaw, prev.yaw),
       moving: packet.player.moving === true,
       dead: packet.player.dead === true,

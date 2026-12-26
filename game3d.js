@@ -460,6 +460,11 @@ function connectRoom(code) {
     let packet;try{packet=JSON.parse(event.data);}catch{return;}
     if(packet.type==='welcome') {
       multiplayerId=packet.id;updateRoomSettings(packet.hostId,packet.pvp);
+      if(packet.spawn && player) {
+        player.x=OutpostGame.wrap(packet.spawn.x);player.z=OutpostGame.wrap(packet.spawn.z);
+        lastHeroX=player.x;lastHeroZ=player.z;
+        if(hero)hero.position.set(player.x,0,player.z);
+      }
       for(const remote of packet.players||[])applyRemoteState(remote);
       updateMobilePlayerCount(1+(packet.players||[]).length);
     }
