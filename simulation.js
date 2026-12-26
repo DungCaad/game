@@ -191,7 +191,7 @@ class Game {
     });
     this.player = {x:0,y:0,z:0,hp:100,stamina:100,hunger:100,hydration:100,rations:2,waterBottles:2,rawMeat:0,cookedMeat:0,
       ammo:PISTOL_MAGAZINE,reserveAmmo:72,medkits:3,kills:0,aimX:0,aimZ:1};
-    this.remoteTargets=[];this.externalEnemyState=false;this.playerDamageEvents=[];this.enemyDamageEvents=[];this.projectileEvents=[];this.npcDamageEvents=[];
+    this.remoteTargets=[];this.externalEnemyState=false;this.playerDamageEvents=[];this.playerMeleeEvents=[];this.enemyDamageEvents=[];this.projectileEvents=[];this.npcDamageEvents=[];
     this.enemies=[];this.shots=[];this.corpses=[];this.stains=[];this.bloodBursts=[];this.sequence=0;this.stainSequence=0;
     this.raiders=[];this.raiderGroups=[];this.raiderSpeech=[];this.raiderSequence=0;
     this.raiderBases=raiderBases;
@@ -1117,6 +1117,7 @@ class Game {
   tick(dt) {
     if(this.phase==='ended') return;
     this.playerDamageEvents=[];
+    this.playerMeleeEvents=[];
     this.enemyDamageEvents=[];
     this.projectileEvents=[];
     this.npcDamageEvents=[];
@@ -1246,6 +1247,7 @@ class Game {
       this.sawHitClock-=runTime;
       if(this.sawHitClock<=0) {
         this.sawHitClock=.18;
+        this.playerMeleeEvents.push({item:'chainsaw',range:1.9,damage:14,aimX:p.aimX,aimZ:p.aimZ});
         this.meleeImpact(1.9,14,p.aimX,p.aimZ);
       }
     } else this.sawHitClock=0;
@@ -1359,8 +1361,12 @@ class Game {
       if(!attack.hit && attack.age>=rule.hit) {
         attack.hit=true;
         this.wearTool(attack.item);
-        if(attack.item!=='axe' || !this.chopTree(attack.aimX,attack.aimZ))
+        const chopped=attack.item==='axe'&&this.chopTree(attack.aimX,attack.aimZ);
+        if(!chopped) {
+          this.playerMeleeEvents.push({item:attack.item,range:rule.range,damage:rule.damage,
+            aimX:attack.aimX,aimZ:attack.aimZ});
           this.meleeImpact(rule.range,rule.damage,attack.aimX,attack.aimZ);
+        }
       }
       if(attack.age>=attack.duration) this.melee=null;
     }

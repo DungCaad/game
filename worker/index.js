@@ -126,6 +126,16 @@ export class GameRoom {
       if(projectile.id&&projectile.life>0&&Math.hypot(projectile.dx,projectile.dz)>0)this.broadcast(projectile,socket);
       return;
     }
+    if(packet?.type==='melee-hit' && prev) {
+      const hostId=await this.state.storage.get('hostId');
+      if(!(await this.state.storage.get('pvp')))return;
+      const rules={hands:[1.35,15],axe:[2.2,32],pickaxe:[1.9,38],shovel:[1.9,30],light:[1.45,22],chainsaw:[1.9,14]};
+      const rule=rules[packet.item];if(!hostId||!rule)return;
+      const host=[...this.state.getWebSockets()].find(ws=>ws.deserializeAttachment()?.id===hostId);
+      if(host)host.send(JSON.stringify({type:'melee-hit',fromId:prev.id,item:packet.item,range:rule[0],damage:rule[1],
+        aimX:safeNumber(packet.aimX,0),aimZ:safeNumber(packet.aimZ,0)}));
+      return;
+    }
     if(packet?.type==='player-damage' && prev) {
       const hostId=await this.state.storage.get('hostId');
       if(prev.id!==hostId)return;
@@ -151,6 +161,11 @@ export class GameRoom {
       aimX: safeNumber(packet.player.aimX,prev.aimX),
       aimZ: safeNumber(packet.player.aimZ,prev.aimZ),
       firing: packet.player.firing===true,
+      melee:packet.player.melee&&['hands','pickaxe','shovel','light','axe'].includes(packet.player.melee.item)?{
+        item:packet.player.melee.item,age:Math.max(0,Math.min(1,safeNumber(packet.player.melee.age,0))),
+        duration:Math.max(.1,Math.min(1,safeNumber(packet.player.melee.duration,.5))),
+        side:safeNumber(packet.player.melee.side,1)<0?-1:1,aimX:safeNumber(packet.player.melee.aimX,0),
+        aimZ:safeNumber(packet.player.melee.aimZ,1),hit:packet.player.melee.hit===true}:null,
       hp: Math.max(0,Math.min(100,safeNumber(packet.player.hp,prev.hp??100))),
       driving: packet.player.driving===true,
       consume:packet.player.consume&&['eat','drink'].includes(packet.player.consume.kind)?{
