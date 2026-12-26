@@ -385,7 +385,7 @@ function connectRoom(code) {
   url.searchParams.set('id',id);url.searchParams.set('name',name);
   const socket=new WebSocket(url);multiplayerSocket=socket;
   socket.addEventListener('open',()=>{
-    multiplayerId=id;createGame();setMode('playing');
+    multiplayerId=id;document.querySelector('.shell').classList.add('room-connected');createGame();setMode('playing');
     $('online-status').textContent='Đã vào phòng '+roomCode+'. Gửi mã này cho bạn bè.';
     $('room-badge-code').textContent=roomCode;$('room-badge').hidden=false;
   });
@@ -420,6 +420,7 @@ function connectRoom(code) {
   socket.addEventListener('close',event=>{
     if(multiplayerSocket!==socket)return;
     multiplayerSocket=null;multiplayerId=null;
+    document.querySelector('.shell').classList.remove('room-connected');
     roomHostId=null;pvpEnabled=false;$('pvp-toggle').hidden=true;
     for(const id of remotePlayers.keys())removeRemotePlayer(id);
     $('room-badge').hidden=true;
