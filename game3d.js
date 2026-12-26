@@ -7,7 +7,7 @@ import { makeGroundTexture } from './ground-texture.mjs';
 import { createVehicleEffects } from './vehicle-effects.mjs';
 import { prepareHouses, TOWN_HOUSE_LAYOUT } from './houses.mjs';
 import { createTownProps, TOWN_ROADS } from './town.mjs';
-import { drawTownMap } from './town-map.mjs?v=room-teammate-anim-1';
+import { drawTownMap } from './town-map.mjs?v=room-teammate-heading-2';
 import { createSurvivalResources } from './survival-resources.mjs';
 import { createDeerVisuals } from './deer-visuals.mjs';
 import { createGroupVisuals } from './rob-visuals.mjs';

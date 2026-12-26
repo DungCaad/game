@@ -115,10 +115,12 @@ export function drawTownMap(ctx,{width,height,center,scale,shapes,roads,cars,pla
     if(!teammate || teammate.id===player.id)continue;
     const x=px(teammate.x),z=pz(teammate.z);if(x<0||z<0||x>width||z>height)continue;
     ctx.save();ctx.translate(x,z);ctx.rotate(Math.PI-(teammate.yaw||0));
-    const r=overview?4.2:3.8;
+    const r=overview?4.8:4.4;
     ctx.fillStyle=teammate.dead?'#83949a':'#6de5e6';ctx.strokeStyle='#102724';ctx.lineWidth=1.4;
     ctx.beginPath();ctx.arc(0,0,r+1.6,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(0,-r-3);ctx.lineTo(r*.72,r*.65);ctx.lineTo(0,r*.25);ctx.lineTo(-r*.72,r*.65);ctx.closePath();
+    ctx.strokeStyle=teammate.dead?'#b2b9b6':'#d4ffff';ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.moveTo(0,-r*.2);ctx.lineTo(0,-r-8);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,-r-5);ctx.lineTo(r*.72,-r*.55);ctx.lineTo(0,-r*.9);ctx.lineTo(-r*.72,-r*.55);ctx.closePath();
     ctx.fillStyle=teammate.dead?'#b2b9b6':'#d4ffff';ctx.fill();ctx.stroke();ctx.restore();
   }
   const x=px(player.x),z=pz(player.z);
