@@ -223,7 +223,7 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #radar{top:var(--phone-map-top);left:8px;right:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
   #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);left:8px;right:auto}
   #map-toggle{top:calc(var(--phone-map-top) + min(33vh,72vw) + 39px);left:8px;right:auto;bottom:auto;font-size:10px;opacity:.72}
-  #room-badge{top:calc(55px + max(100px,calc(33vh - 52px)) + 8px);right:10px;left:auto;width:var(--phone-map-size);gap:5px;padding:6px}
+  #room-badge{top:calc(var(--phone-map-top) + var(--phone-map-size) + 66px);right:auto;left:8px;width:var(--phone-map-size);gap:5px;padding:6px}
   #room-badge .room-heading{font-size:8px;letter-spacing:.4px}
   #room-badge .room-heading strong{font-size:10px;letter-spacing:.8px}
   #room-badge .room-heading #room-count{display:inline;color:#99aa9e;font-size:8px}
@@ -232,6 +232,7 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #room-badge .pvp-full{display:none}
   #room-badge .pvp-short{display:inline}
   #room-settings svg{width:14px;height:14px}
+  #car-status{top:calc(55px + max(100px,calc(33vh - 52px)) + 8px);right:10px;left:auto;bottom:auto;width:160px}
   #hotbar::before{display:none}
   #hotbar button .slot-count{top:1px;right:2px;padding:0 2px;font-size:7px}
 }
