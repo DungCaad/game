@@ -169,8 +169,8 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
 .map-legend i{width:10px;height:10px;border-radius:2px;background:var(--map-color)}
 @media(max-width:600px){#radar{width:105px;height:105px;right:10px;bottom:82px}#map-toggle{right:10px;bottom:193px;font-size:10px}}
 @media (pointer:coarse) and (max-width:1100px){
-  .shell{--phone-map-top:10px}
-  .shell.room-connected{--phone-map-top:62px}
+  .shell{--phone-map-top:8px}
+  .shell.room-connected{--phone-map-top:8px}
   #touch-controls{display:flex}
   .location,#day-status{display:none!important}
   #game-hud>.hud-box:not(#health-status){display:none!important}
@@ -186,9 +186,9 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #survival-status .survival-row small{font-size:8px;margin-bottom:2px}
   #survival-status .meter{height:7px;background:#34454480}
   #survival-status button{padding:3px 5px;font-size:9px}
-  #radar{top:var(--phone-map-top);right:10px;left:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
-  #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);right:10px}
-  #map-toggle{top:calc(var(--phone-map-top) + min(33vh,72vw) + 39px);right:10px;left:auto;bottom:auto;font-size:10px;opacity:.72}
+  #radar{top:var(--phone-map-top);left:8px;right:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
+  #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);left:8px;right:auto}
+  #map-toggle{top:calc(var(--phone-map-top) + min(33vh,72vw) + 39px);left:8px;right:auto;bottom:auto;font-size:10px;opacity:.72}
   #hotbar::before{display:none}
   #hotbar button .slot-count{top:1px;right:2px;padding:0 2px;font-size:7px}
 }
