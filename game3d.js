@@ -979,6 +979,7 @@ function activateHotbarAction(slot) {
 }
 $('eat-food').addEventListener('click',()=>consumeSupply('eat'));
 $('drink-water').addEventListener('click',()=>consumeSupply('drink'));
+$('use-medkit').addEventListener('click',useMedkit);
 function cookMeat() {
   if(mode!=='playing' || !game) return;
   const cancel=!!game.cooking;
@@ -1087,11 +1088,7 @@ window.addEventListener('keydown', e => {
       notice(game.action('craftBag')?'Đang làm bao cát':!game.clothBags || !game.sand ? 'Cần túi vải và cát' : 'Không thể làm bao lúc này');
     }
     if(e.code==='KeyR' && selected===7) createCampfireAhead();
-    if (e.code === 'KeyH') {
-      const cancelling=!!game.healing,ok=game.action('heal');
-      notice(ok?(cancelling?'Đã hủy băng bó':'Đang băng bó · đứng yên 3,2 giây'):
-        player.medkits<=0?'Hết túi cứu thương':'Không thể băng bó lúc này');
-    }
+    if (e.code === 'KeyH') useMedkit();
     if(e.code==='KeyZ') consumeSupply('eat');
     if(e.code==='KeyX') consumeSupply('drink');
     if(e.code==='KeyC') cookMeat();
@@ -1109,6 +1106,12 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Space' && !game.driving) { input(); game.action('dash'); }
   }
 });
+function useMedkit() {
+  if(mode!=='playing') return;
+  const cancelling=!!game.healing,ok=game.action('heal');
+  notice(ok?(cancelling?'Đã hủy băng bó':'Đang băng bó · đứng yên 3,2 giây'):
+    player.medkits<=0?'Hết túi cứu thương':'Không thể băng bó lúc này');
+}
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); firing = false; if (mode === 'playing') setMode('paused'); });
 $('help').addEventListener('click', () => {
@@ -1138,7 +1141,8 @@ function updateHud() {
     button.classList.toggle('has-condition',available);
     button.classList.toggle('locked',!available || percent<=0);
     button.setAttribute('aria-disabled',String(!available || percent<=0));
-    button.title=available?button.querySelector('span').textContent+' · Độ bền '+percent+'%':button.querySelector('span').textContent+' · Chưa có';
+    const label=button.querySelector('span:not(.slot-count)').textContent;
+    button.title=available?label+' · Độ bền '+percent+'%':label+' · Chưa có';
   });
   $('craft-materials').textContent='Túi vải '+game.clothBags+' / 12 · Cát '+game.sand+' / 12';
   $('craft-status').hidden=false;
@@ -1203,13 +1207,19 @@ function updateHud() {
   $('cook-meat').disabled=!game.cooking && (!player.rawMeat || !game.nearCampfire() || player.cookedMeat>=8);
   $('eat-meat').disabled=!player.cookedMeat || player.hunger>=100;
   $('ammo').textContent=game.reload>0?'Đang nạp':player.ammo+' / '+player.reserveAmmo;
+  $('gun-slot-count').textContent=game.reload>0?'Đang nạp':player.ammo+' / '+player.reserveAmmo;
   $('saw-status').hidden=selected!==5;
   $('saw-fuel').textContent=game.sawReload>0?'Đang châm':game.sawFuel.toFixed(1)+' / '+OutpostGame.SAW_TANK+' s';
   $('saw-fuel-bar').style.width=100*game.sawFuel/OutpostGame.SAW_TANK+'%';
   $('saw-cans').textContent='Can dự trữ '+game.sawCans+' / '+OutpostGame.SAW_CAN_LIMIT;
   $('shotgun-status').hidden=selected!==6;
   $('shotgun-ammo').textContent=game.shotgunReload>0?'Đang nạp':game.shotgunAmmo+' / '+game.shotgunReserve;
+  $('shotgun-slot-count').textContent=game.shotgunReload>0?'Đang nạp':game.shotgunAmmo+' / '+game.shotgunReserve;
   $('medkits').textContent=player.medkits;
+  $('medkit-button-count').textContent=player.medkits;
+  $('use-medkit').disabled=player.medkits<=0&&!game.healing;
+  $('shovel-slot-count').textContent='Cát '+game.sand;
+  $('shovel-slot-count').title='Cát '+game.sand+' / 12 · Túi vải '+game.clothBags+' / 12';
   $('countdown').textContent=!clock.night && !game.enemies.length ? 'Chờ trời tối' : game.phase==='waiting'
     ? 'Đợt '+(game.wave+1)+' sau '+Math.ceil(game.timer)+'s'
     : 'Đợt '+game.wave+' · '+(game.enemies.length+game.remaining)+' zombie';

@@ -68,6 +68,9 @@ h1 em{font-style:normal;color:#e43129}
 #health-status{min-width:150px}
 #health-meter{height:14px;border-radius:4px;margin-top:7px;background:#354545}
 #health-meter b{border-radius:4px}
+.health-line{display:flex;align-items:center;gap:8px}
+#use-medkit{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;border:1px solid #64795a;border-radius:4px;background:#263b32;color:#c9f48e;padding:4px 7px;font-size:12px;font-weight:800;white-space:nowrap}
+#use-medkit:disabled{opacity:.45;cursor:default}
 #survival-status{position:absolute;top:78px;left:26px;z-index:3;width:185px;padding:8px 10px;background:#142023e8;border:1px solid #344849;border-radius:6px}
 .survival-row{display:flex;align-items:center;gap:8px}
 .survival-row+.survival-row{margin-top:7px}
@@ -113,6 +116,7 @@ h1 em{font-style:normal;color:#e43129}
 #hotbar [data-slot="6"]::before{background-image:url("./assets/hotbar/shotgun.png")}
 #hotbar [data-slot="7"]::before{background-image:url("./assets/hotbar/axe.png")}
 #hotbar button span{font-size:9px;font-weight:700;white-space:nowrap}
+#hotbar button .slot-count{position:absolute;z-index:1;top:2px;right:3px;padding:1px 3px;border:1px solid #607268;border-radius:3px;background:#14211ee8;color:#e2eddd;font-size:8px;line-height:1.15;font-variant-numeric:tabular-nums}
 @media(max-width:600px){#hotbar button{width:clamp(32px,11vw,55px);height:49px}#hotbar button::before{width:90%;height:27px}#hotbar{gap:3px}}
 kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#233235;border-radius:4px;color:#dce9df;font:700 10px "Segoe UI",sans-serif;margin-right:3px}
 .sound-btn{padding:9px 12px;white-space:nowrap;letter-spacing:.2px;font-size:12px}
@@ -168,9 +172,13 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   .shell{--phone-map-top:10px}
   .shell.room-connected{--phone-map-top:62px}
   #touch-controls{display:flex}
+  .location,#day-status{display:none!important}
+  #game-hud>.hud-box:not(#health-status){display:none!important}
   #health-status{position:fixed;top:8px;left:10px;z-index:6;width:160px;min-width:160px;height:43px;padding:5px 7px;background:#14202380;border-color:#78908680}
   #health-status small{font-size:8px}
-  #health-meter{height:9px;margin-top:5px;background:#35454580}
+  .health-line{gap:6px}
+  #health-meter{height:9px;flex:1;min-width:0;margin-top:5px;background:#35454580}
+  #use-medkit{padding:3px 5px;font-size:10px;background:#263b32cc}
   #survival-status{top:55px;left:10px;width:160px;height:calc(33vh - 52px);min-height:100px;padding:7px 8px;
     display:flex;flex-direction:column;justify-content:space-around;gap:4px;background:#14202380;border-color:#78908680}
   #survival-status .survival-row{gap:5px}
@@ -181,4 +189,6 @@ kbd{display:inline-block;padding:4px 6px;border:1px solid #435456;background:#23
   #radar{top:var(--phone-map-top);right:10px;left:auto;bottom:auto;width:min(33vh,72vw);height:min(33vh,72vw);opacity:.5}
   #mobile-game-stats{display:flex;top:calc(var(--phone-map-top) + min(33vh,72vw) + 6px);right:10px}
   #map-toggle{top:calc(var(--phone-map-top) + min(33vh,72vw) + 39px);right:10px;left:auto;bottom:auto;font-size:10px;opacity:.72}
+  #hotbar::before{display:none}
+  #hotbar button .slot-count{top:1px;right:2px;padding:0 2px;font-size:7px}
 }

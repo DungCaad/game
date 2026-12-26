@@ -72,12 +72,12 @@
       </aside>
       <nav id="hotbar" aria-label="Vật phẩm" hidden>
         <button data-slot="0" class="selected" aria-pressed="true" title="Tay không"><kbd>1</kbd><span>Tay không</span></button>
-        <button data-slot="1" aria-pressed="false" title="Súng"><kbd>2</kbd><span>Súng</span></button>
+        <button data-slot="1" aria-pressed="false" title="Súng"><kbd>2</kbd><span class="slot-count" id="gun-slot-count">10 / 72</span><span>Súng</span></button>
         <button data-slot="2" aria-pressed="false" title="Cuốc chim"><kbd>3</kbd><span>Cuốc chim</span></button>
-        <button data-slot="3" aria-pressed="false" title="Xẻng"><kbd>4</kbd><span>Xẻng</span></button>
+        <button data-slot="3" aria-pressed="false" title="Xẻng"><kbd>4</kbd><span class="slot-count" id="shovel-slot-count">Cát 0</span><span>Xẻng</span></button>
         <button data-slot="4" aria-pressed="false" title="Đuốc"><kbd>5</kbd><span>Đuốc</span></button>
         <button data-slot="5" aria-pressed="false" title="Cưa máy"><kbd>6</kbd><span>Cưa máy</span></button>
-        <button data-slot="6" aria-pressed="false" title="Shotgun"><kbd>7</kbd><span>Shotgun</span></button>
+        <button data-slot="6" aria-pressed="false" title="Shotgun"><kbd>7</kbd><span class="slot-count" id="shotgun-slot-count">6 / 18</span><span>Shotgun</span></button>
         <button data-slot="7" aria-pressed="false" title="Rìu"><kbd>8</kbd><span>Rìu</span></button>
       </nav>
       <section id="intro" class="intro">
@@ -95,7 +95,7 @@
         <div class="intro-hint" id="connection">Đang chuẩn bị thành phố 3D</div>
       </section>
       <div id="game-hud" class="game-hud" hidden>
-        <div class="hud-box" id="health-status"><small>SỨC KHỎE</small><span class="meter" id="health-meter" role="progressbar" aria-label="Sức khỏe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="hp-bar"></b></span></div>
+        <div class="hud-box" id="health-status"><small>SỨC KHỎE</small><div class="health-line"><span class="meter" id="health-meter" role="progressbar" aria-label="Sức khỏe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b id="hp-bar"></b></span><button id="use-medkit" type="button" title="Cứu thương · H" aria-label="Dùng túi cứu thương">✚ <span id="medkit-button-count">3</span></button></div></div>
         <div class="hud-box"><small>ĐẠN</small><strong id="ammo">10 / 72</strong></div>
         <div class="hud-box"><small>TÚI CỨU THƯƠNG</small><strong id="medkits">3</strong></div>
         <div class="hud-box" id="saw-status" hidden><small>NHIÊN LIỆU CƯA</small><strong id="saw-fuel"></strong><span class="meter"><b id="saw-fuel-bar"></b></span><small id="saw-cans"></small></div>
