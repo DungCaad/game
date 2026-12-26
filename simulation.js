@@ -441,7 +441,9 @@ class Game {
         }
       }
       const facingX=Math.sin(actor.yaw),facingZ=Math.cos(actor.yaw),front=dx*facingX+dz*facingZ>0;
-      const canSee=d<=(front?10:2) && !this.blocked(actor.x,.95,actor.z,dx,dz);
+      // Nearby raiders can hear a survivor through walls; line of sight still
+      // gates their shots below, while navigation guides them around the wall.
+      const canSee=d<=(front?10:2);
       if(canSee && actor.alertedUntil<=this.elapsed && !spoken.has(actor.id)) {
         this.soundRaiderAlarm(actor);
         for(const member of this.raiderGroups[actor.groupId]||[]) if(member.speechUntil>this.elapsed) spoken.add(member.id);
@@ -529,9 +531,14 @@ class Game {
           actor.speed=0;actor.coverPhase=null;actor.coverTarget=null;actor.coverPeek=null;actor.attack=null;
         }
       }
-      const desired=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(desired-actor.yaw),Math.cos(desired-actor.yaw));
-      actor.yaw+=clamp(turn,-dt*5,dt*5);
       const firingLineClear=!this.raiderShotBlocked(actor.x,actor.z,dx,dz);
+      const waypoint=this.navigation?.waypoint(actor,p)||p;
+      const wx=delta(waypoint.x,actor.x),wz=delta(waypoint.z,actor.z),wd=Math.hypot(wx,wz);
+      const goal=wd>.8?waypoint:p,gx=delta(goal.x,actor.x),gz=delta(goal.z,actor.z),gd=Math.hypot(gx,gz);
+      const faceX=weapon.ranged&&d<=weapon.range&&firingLineClear?dx:(gd>.8?gx:dx);
+      const faceZ=weapon.ranged&&d<=weapon.range&&firingLineClear?dz:(gd>.8?gz:dz);
+      const desired=Math.atan2(faceX,faceZ),turn=Math.atan2(Math.sin(desired-actor.yaw),Math.cos(desired-actor.yaw));
+      actor.yaw+=clamp(turn,-dt*5,dt*5);
       if(weapon.ranged && d<=weapon.range && firingLineClear) {
         actor.speed=0;
         if(!actor.attack && actor.cooldown<=0) actor.attack={age:0,hit:false};
@@ -543,7 +550,7 @@ class Game {
           }
           if(actor.attack.age>=.34) actor.attack=null;
         }
-      } else if(!weapon.ranged && d<=weapon.range) {
+      } else if(!weapon.ranged && d<=weapon.range && !this.blocked(actor.x,.95,actor.z,dx,dz)) {
         actor.speed=0;
         if(!actor.attack && actor.cooldown<=0) actor.attack={age:0,hit:false};
         if(actor.attack) {
@@ -557,7 +564,7 @@ class Game {
       } else {
         actor.attack=null;
         actor.speed=Math.min(4.2,actor.speed+dt*8);actor.phase+=dt*actor.speed*5;
-        const travel=Math.min(actor.speed*dt,d-.95);
+        const travel=Math.min(actor.speed*dt,Math.max(0,gd-.65));
         const mx=Math.sin(actor.yaw)*travel,mz=Math.cos(actor.yaw)*travel;
         this.move(actor,mx,mz);
       }
@@ -1381,8 +1388,8 @@ class Game {
     }
     this.shots=this.shots.filter(s=>s.life>0);
     this.enemies=this.enemies.filter(e=>e.hp>0);
+    if(this.navigation) this.navigation.update(this.driving?this.car:p,this.obstacles);
     this.updateRaiders(dt);
-    if(!this.externalEnemyState && this.enemies.length && this.navigation) this.navigation.update(p,this.obstacles);
     const targetPlayers=[p,...(this.remoteTargets||[])].filter(target=>target && target.hp>0 && !target.driving);
     if(!this.externalEnemyState) for(const e of this.enemies) {
       e.bite-=dt;
