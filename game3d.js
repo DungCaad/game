@@ -1706,8 +1706,8 @@ function step(dt) {
   const previousHp=player.hp;
   game.tick(dt);
   if(multiplayerSocket && multiplayerSocket.readyState===WebSocket.OPEN) {
+    networkProjectileQueue.push(...game.projectileEvents);
     if(multiplayerId!==roomHostId) {
-      networkProjectileQueue.push(...game.projectileEvents);
       networkEnemyHitQueue.push(...game.enemyDamageEvents);
       networkNpcDamageQueue.push(...game.npcDamageEvents);
     }
