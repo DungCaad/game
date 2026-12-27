@@ -223,7 +223,10 @@ function createCarVisual(id) {
     return copies.get(m);
   };
   object.traverse(o=>{
-    if(o.isMesh) o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
+    if(o.isMesh) {
+      o.castShadow=false;o.receiveShadow=false;
+      o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
+    }
   });
   scene.add(object);return {object,paint,shade:-1};
 }
