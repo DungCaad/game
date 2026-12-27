@@ -346,6 +346,11 @@ const bloodDropGeometry=new THREE.SphereGeometry(1,7,5);
 const bloodDropMaterial=new THREE.MeshBasicMaterial({color:0xa31320,toneMapped:false,transparent:true,opacity:.95});
 const smoothStep=t=>{t=THREE.MathUtils.clamp(t,0,1);return t*t*(3-2*t);};
 const near=(value,origin)=>origin+OutpostGame.delta(value,origin);
+function disableAvatarShadow(model) {
+  model.traverse(object=>{
+    if(object.isMesh) {object.castShadow=false;object.receiveShadow=false;}
+  });
+}
 function makeEnemyItem(enemy) {
   const index=enemy.heavy?1:(enemy.id%3===0?0:1);
   const model=cloneSkeleton(zombieTemplates[index]);
@@ -359,6 +364,7 @@ function makeEnemyItem(enemy) {
 }
 function createRemotePlayer(state) {
   const model=cloneSkeleton(survivorTemplate);
+  disableAvatarShadow(model);
   const mixer=new THREE.AnimationMixer(model);
   const steps=createDirectionalSteps(model);
   const flash=createMuzzleFlash(THREE);scene.add(flash.root);
@@ -745,6 +751,7 @@ function createGame() {
   for (const s of shots.values()) scene.remove(s);
   enemies.clear(); shots.clear(); corpses.clear(); stains.clear();bloodBursts.clear();
   hero = cloneSkeleton(survivorTemplate);
+  disableAvatarShadow(hero);
   equipment=createEquipment(hero,equipmentPack,shotgunAsset,flameFactory,{ak:akAsset,sniper:sniperAsset});
   if(selected===3) selectItem(0);
   equipment.select(ITEMS[selected]);
